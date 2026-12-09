@@ -13,6 +13,8 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from backend.src.infrastructure.logging.logging_config import setup_logging
+from backend.src.web.auth.dependencies import SESSION_COOKIE, get_current_user_or_none, get_session_secret
+from backend.src.web.auth.session import create_session_token
 
 logger = setup_logging("transcribeapp")
 
@@ -53,7 +55,7 @@ def _generate_code_challenge(verifier: str) -> str:
 
 @router.post("/api/auth/oauth2/start")
 async def start_oauth2_flow(request: Request):
-    if request.cookies.get("logged_in"):
+    if get_current_user_or_none(request):
         return JSONResponse(status_code=400, content={"success": False, "error": "Ya hay una sesión activa"})
 
     try:
@@ -142,18 +144,25 @@ async def oauth_callback(request: Request):
                 f"{config['oauth2_internal_url']}{config['userinfo_endpoint']}",
                 headers={"Authorization": f"Bearer {access_token}"},
             )
-            user_info = userinfo_resp.json() if userinfo_resp.status_code == 200 else {
-                "sub": "1", "email": "user@example.com", "preferred_username": "user"
-            }
+            if userinfo_resp.status_code != 200:
+                logger.error(f"[OAUTH_CALLBACK] Userinfo error: {userinfo_resp.status_code}")
+                return RedirectResponse(url="/login?error=userinfo_failed", status_code=302)
+            user_info = userinfo_resp.json()
 
+        session_token = create_session_token(
+            {
+                "sub": str(user_info.get("sub", "")),
+                "email": user_info.get("email", ""),
+                "username": user_info.get("preferred_username", user_info.get("name", "user")),
+            },
+            get_session_secret(),
+            ttl=86400,
+        )
         is_secure = config["oauth2_url"].startswith("https")
-        cookie_kwargs = {"httponly": True, "secure": is_secure, "samesite": "lax", "max_age": 86400}
-
         response = RedirectResponse(url="/", status_code=302)
-        response.set_cookie("logged_in", "true", **cookie_kwargs)
-        response.set_cookie("user_id", str(user_info.get("sub", "1")), **cookie_kwargs)
-        response.set_cookie("email", user_info.get("email", ""), **cookie_kwargs)
-        response.set_cookie("username", user_info.get("preferred_username", user_info.get("name", "user")), **cookie_kwargs)
+        response.set_cookie(
+            SESSION_COOKIE, session_token, httponly=True, secure=is_secure, samesite="lax", max_age=86400
+        )
 
         logger.info(f"[OAUTH_CALLBACK] Login exitoso: {user_info.get('preferred_username', 'user')}")
         return response
@@ -165,12 +174,13 @@ async def oauth_callback(request: Request):
 
 @router.get("/api/auth/check")
 async def check_auth(request: Request):
-    if request.cookies.get("logged_in"):
+    user = get_current_user_or_none(request)
+    if user:
         return {
             "logged_in": True,
-            "user_id": request.cookies.get("user_id"),
-            "username": request.cookies.get("username"),
-            "email": request.cookies.get("email"),
+            "user_id": user.get("sub"),
+            "username": user.get("username"),
+            "email": user.get("email"),
         }
     return {"logged_in": False}
 
@@ -178,6 +188,5 @@ async def check_auth(request: Request):
 @router.post("/api/auth/logout")
 async def logout(request: Request):
     response = JSONResponse(content={"success": True})
-    for cookie in ("logged_in", "user_id", "email", "username"):
-        response.delete_cookie(cookie)
+    response.delete_cookie(SESSION_COOKIE)
     return response
