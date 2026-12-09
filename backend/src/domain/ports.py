@@ -69,6 +69,15 @@ class OutputFormatterPort(ABC):
         ...
 
 
+class JobFilesPort(ABC):
+    """Port for the files a job stores or generates (driven)."""
+
+    @abstractmethod
+    def delete_job_files(self, job_id: str) -> int:
+        """Remove every file of the job; returns how many were removed."""
+        ...
+
+
 class JobStatusRepositoryPort(ABC):
     """Port for tracking job status (driven)."""
 

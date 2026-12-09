@@ -1,17 +1,21 @@
 """Use cases for the stored history of transcriptions and their conversations."""
+import logging
 from typing import List, Optional
 from uuid import uuid4
 
 from backend.src.domain.entities import ConversationMessage, TranscriptionRecord
 from backend.src.domain.exceptions import InvalidRequestError, JobNotFoundError
-from backend.src.domain.ports import TranscriptionHistoryPort
+from backend.src.domain.ports import JobFilesPort, TranscriptionHistoryPort
+
+logger = logging.getLogger(__name__)
 
 LIST_LIMIT = 50
 
 
 class TranscriptionHistoryService:
-    def __init__(self, history: TranscriptionHistoryPort):
+    def __init__(self, history: TranscriptionHistoryPort, files: Optional[JobFilesPort] = None):
         self.history = history
+        self.files = files
 
     def save(
         self, owner: str, *, job_id: Optional[str], audio_filename: str, mode: str,
@@ -64,6 +68,11 @@ class TranscriptionHistoryService:
     def delete(self, owner: str, job_id: str) -> None:
         if not self.history.delete(owner, job_id):
             raise JobNotFoundError(job_id)
+        if self.files:
+            try:
+                self.files.delete_job_files(job_id)
+            except Exception:  # the record is already gone: report, but do not fail the request
+                logger.exception("No se pudieron borrar los ficheros del trabajo %s", job_id)
 
     def add_message(self, owner: str, job_id: str, role: str, content: str) -> None:
         if not self.history.add_message(owner, job_id, role, content):
