@@ -30,6 +30,7 @@ from backend.src.infrastructure.persistence.history import SQLAlchemyTranscripti
 from backend.src.application.use_cases import ProcessAudioUseCase, ProcessTextUseCase
 from backend.src.infrastructure.email.system_email_sender import SystemEmailNotifier
 from backend.src.infrastructure.storage.audio_library import LocalAudioLibrary
+from backend.src.infrastructure.storage.job_files import LocalJobFiles
 from backend.src.infrastructure.dependency_injection import (
     create_transcription_service,
 )
@@ -38,6 +39,8 @@ from backend.src.infrastructure.persistence import get_engine, get_session, init
 
 logging.basicConfig(level=Settings.from_env().log_level)
 logger = logging.getLogger(__name__)
+
+AUDIO_DIR = "audios"
 
 init_db()  # composition root: schema exists before the first request
 
@@ -49,14 +52,16 @@ def get_transcription_service():
 
 @functools.lru_cache(maxsize=1)
 def get_history_service() -> TranscriptionHistoryService:
-    return TranscriptionHistoryService(SQLAlchemyTranscriptionHistory(get_session))
+    base = Path(get_settings().app_base_dir)
+    files = LocalJobFiles([AUDIO_DIR, base / "transcripts", base / "outputs", base / "outputs" / "metrics"])
+    return TranscriptionHistoryService(SQLAlchemyTranscriptionHistory(get_session), files)
 
 
 @functools.lru_cache(maxsize=1)
 def get_audio_job_service() -> AudioJobService:
     return AudioJobService(
         history=get_history_service().history,
-        library=LocalAudioLibrary("audios"),
+        library=LocalAudioLibrary(AUDIO_DIR),
         processor=ProcessAudioUseCase(get_transcription_service()),
         notifier=SystemEmailNotifier(),
         max_concurrent=get_settings().max_concurrent_jobs,
@@ -76,13 +81,13 @@ def get_settings() -> Settings:
 
 
 def get_intake_service() -> AudioIntakeService:
-    return AudioIntakeService(LocalAudioLibrary("audios"), max_bytes=get_settings().max_upload_bytes)
+    return AudioIntakeService(LocalAudioLibrary(AUDIO_DIR), max_bytes=get_settings().max_upload_bytes)
 
 
 def get_upload_service() -> ChunkedUploadService:
     # Not cached: UPLOADS_TEMP_DIR is read at import time and tests reload the module.
     return ChunkedUploadService(
-        LocalUploadStore(UPLOADS_TEMP_DIR, "audios"),
+        LocalUploadStore(UPLOADS_TEMP_DIR, AUDIO_DIR),
         max_chunk_bytes=get_settings().max_chunk_bytes,
         max_total_bytes=get_settings().max_upload_bytes,
     )
