@@ -56,3 +56,12 @@ def test_every_summary_prompt_sets_the_output_language():
     marker = (TEMPLATES / "_language.j2").read_text()
     for mode in prompts.SUMMARY_MODES:
         assert marker in prompts.prompt_for(mode)
+
+
+def test_summary_prompts_use_one_heading_style():
+    """Output sections are level-2 headings without bold, so every mode renders consistently."""
+    import re
+    for mode in prompts.SUMMARY_MODES:
+        for line in prompts.prompt_for(mode).splitlines():
+            if re.match(r"#{1,6} ", line):
+                assert re.match(r"#{1,2} ", line) and "**" not in line, (mode, line)
