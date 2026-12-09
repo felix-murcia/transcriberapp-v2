@@ -66,7 +66,7 @@ def test_rejects_unsupported_extensions(svc, bad):
 def test_first_chunk_stores_normalised_single_line_metadata(svc):
     first_chunk(svc, name="../../etc/Pass\nwd.mp3", mode="resumen\nx", email="a@x.com\nb")
     meta = svc.store.meta[("ana", "up-1")]
-    assert meta == {"extension": "mp3", "name": "pass_wd", "mode": "resumen x", "email": "a@x.com b"}
+    assert meta == {"extension": "mp3", "name": "pass_wd", "mode": "resumen x", "email": "a@x.com b", "total": "1"}
 
 
 def test_complete_assembles_and_returns_job_data(svc):
@@ -166,3 +166,18 @@ def test_status_reports_received_chunks_and_is_empty_for_unknown_uploads(svc):
 def test_status_rejects_unsafe_upload_ids(svc):
     with pytest.raises(InvalidRequestError):
         svc.received("ana", "../x")
+
+
+def test_complete_rejects_an_upload_with_missing_chunks(svc):
+    first_chunk(svc, index=0, total=3)
+    first_chunk(svc, index=2, total=3)
+    with pytest.raises(InvalidRequestError):
+        svc.complete("ana", "up-1")
+    assert svc.store.assembled == []
+
+
+def test_complete_accepts_an_upload_with_every_chunk(svc):
+    for i in range(3):
+        first_chunk(svc, index=i, total=3)
+    svc.complete("ana", "up-1")
+    assert len(svc.store.assembled) == 1

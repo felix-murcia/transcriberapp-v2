@@ -7,7 +7,7 @@ from typing import Optional
 
 from backend.src.domain.ports import UploadStorePort
 
-_META_FIELDS = ("extension", "name", "mode", "email")
+_META_FIELDS = ("extension", "name", "mode", "email", "total")
 
 
 class LocalUploadStore(UploadStorePort):
