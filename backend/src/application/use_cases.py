@@ -5,6 +5,7 @@ Defines specific business operations the application can perform.
 
 from __future__ import annotations
 
+from pathlib import Path
 from uuid import uuid4
 from typing import Optional
 
@@ -31,7 +32,7 @@ class ProcessAudioUseCase:
         if job_id is None:
             job_id = str(uuid4())
 
-        audio_filename = audio_path.split("/")[-1]
+        audio_filename = Path(audio_path).name
 
         job = TranscriptionJob(
             job_id=job_id,

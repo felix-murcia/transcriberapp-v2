@@ -12,6 +12,8 @@ import tempfile
 import subprocess
 import mimetypes
 import requests
+
+from backend.src.domain.exceptions import TranscriptionError
 from backend.src.domain.ports import AudioTranscriberPort
 
 MAX_GROQ_MB = 22  # stay under Groq's 25MB hard limit
@@ -92,11 +94,11 @@ class GroqAudioTranscriber(AudioTranscriberPort):
                     continue
             if resp.status_code != 200:
                 print(f"[Groq API Error] HTTP {resp.status_code}: {resp.text[:300]}")
-                raise Exception("Error interno al transcribir el audio. Por favor, verifica la configuración de Groq o intenta más tarde.")
+                raise TranscriptionError("Error interno al transcribir el audio. Por favor, verifica la configuración de Groq o intenta más tarde.")
             text = resp.json().get("text", "").strip()
             print(f"[GROQ] got {len(text)} chars")
             return text
-        raise Exception("Groq rate limit persists after max retries")
+        raise TranscriptionError("Groq rate limit persists after max retries")
 
     # ── public interface ────────────────────────────────────────────────────
 
