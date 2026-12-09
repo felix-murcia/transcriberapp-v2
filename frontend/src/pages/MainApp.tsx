@@ -7,6 +7,7 @@ import ResultsPanel from '../components/ResultsPanel'
 import ChatPanel from '../components/ChatPanel'
 import HistoryPanel from '../components/HistoryPanel'
 import { AppProvider, useAppContext } from '../context/AppContext'
+import Icon from '../components/Icon'
 
 interface ProcessingResult {
   transcription: string
@@ -71,7 +72,7 @@ function MainAppContent() {
           saveToDb({ transcription: data.transcription || '', summaries: { [resultMode]: data.summary || '' }, mode: resultMode, jobId }, jobId)
         } else if (data.status === 'failed') {
           setIsProcessing(false)
-          setStatusText(`❌ Error: ${data.error || 'El procesamiento falló'}`)
+          setStatusText(`Error: ${data.error || 'El procesamiento falló'}`)
           setRetryJobId(data.transcription ? jobId : null)
         } else {
           pollingRef.current = setTimeout(check, 3000)
@@ -98,12 +99,12 @@ function MainAppContent() {
       } else {
         setIsProcessing(false)
         setRetryJobId(jobId)
-        setStatusText(`❌ Error: ${data.error || data.detail || 'No se pudo reintentar el resumen.'}`)
+        setStatusText(`Error: ${data.error || data.detail || 'No se pudo reintentar el resumen.'}`)
       }
     } catch (err: any) {
       setIsProcessing(false)
       setRetryJobId(jobId)
-      setStatusText(`❌ Error de red: ${err.message}`)
+      setStatusText(`Error de red: ${err.message}`)
     }
   }
 
@@ -169,11 +170,11 @@ function MainAppContent() {
           saveToDb({ transcription: historyTranscription, summaries: { [resultMode]: summary }, mode: resultMode, jobId: data.job_id }, data.job_id)
         } else {
           setIsProcessing(false)
-          setStatusText(`❌ Error: ${data.error || 'No se pudo generar el resumen. Inténtalo de nuevo.'}`)
+          setStatusText(`Error: ${data.error || 'No se pudo generar el resumen. Inténtalo de nuevo.'}`)
         }
       } catch (err: any) {
         setIsProcessing(false)
-        setStatusText(`❌ Error de red: ${err.message}`)
+        setStatusText(`Error de red: ${err.message}`)
       }
       return
     }
@@ -197,11 +198,11 @@ function MainAppContent() {
         pollJobStatus(data.job_id)
       } else {
         setIsProcessing(false)
-        setStatusText(`❌ Error: ${data.error || data.detail || 'No se pudo enviar el audio. Inténtalo de nuevo.'}`)
+        setStatusText(`Error: ${data.error || data.detail || 'No se pudo enviar el audio. Inténtalo de nuevo.'}`)
       }
     } catch (err: any) {
       setIsProcessing(false)
-      setStatusText(`❌ Error de red: ${err.message}`)
+      setStatusText(`Error de red: ${err.message}`)
     }
   }
 
@@ -255,14 +256,17 @@ function MainAppContent() {
           />
         )}
         <div className="process-section">
-          {statusText && <p className="status-message">{statusText}</p>}
+          {statusText && (
+            <p className={`status-message${statusText.startsWith('Error') ? ' status-error' : ''}`} role="status">{statusText}</p>
+          )}
           {retryJobId && !isProcessing && (
             <button
               className="btn btn-primary"
               onClick={handleRetrySummary}
               title="Vuelve a generar solo el resumen; la transcripción ya está guardada y no se repite"
             >
-              🔄 Reintentar resumen
+              <Icon name="refresh" />
+              Reintentar resumen
             </button>
           )}
           <button
@@ -277,7 +281,11 @@ function MainAppContent() {
                   : 'Requiere sesión activa y audio o transcripción cargada'
             }
           >
-            {isProcessing ? '⏳ Procesando…' : '🚀 Enviar y Procesar'}
+            {isProcessing ? (
+              <><Icon name="loader" spin /> Procesando…</>
+            ) : (
+              <><Icon name="send" /> Enviar y procesar</>
+            )}
           </button>
         </div>
       </main>
@@ -303,15 +311,17 @@ function MainAppContent() {
         onClick={() => setShowChat(!showChat)}
         disabled={!results}
         title={results ? 'Chat con IA' : 'Requiere una transcripción activa'}
+        aria-label="Chat con IA"
       >
-        💬
+        <Icon name="chat" size={22} />
       </button>
       <button
         className="floating-btn history-toggle"
         onClick={() => setShowHistory(!showHistory)}
         title="Historial"
+        aria-label="Historial"
       >
-        📋
+        <Icon name="history" size={22} />
       </button>
     </div>
   )

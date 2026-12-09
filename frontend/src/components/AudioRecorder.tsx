@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import Icon from './Icon'
 
 async function fingerprint(text: string): Promise<string> {
   if (!crypto.subtle) return text.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60)
@@ -161,7 +162,7 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
       }
     } catch (error: any) {
       // Staged chunks are kept: selecting the same file again resumes instead of starting over.
-      setStatusText(`❌ Error: ${error.message}. Vuelve a seleccionar el archivo para reanudar.`)
+      setStatusText(`Error: ${error.message}. Vuelve a seleccionar el archivo para reanudar.`)
     } finally {
       setIsUploading(false)
       setUploadProgress(-1)
@@ -220,7 +221,8 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
           onClick={startRecording}
           disabled={disabled || isRecording || isUploading}
         >
-          🎤 Grabar
+          <Icon name="mic" />
+          Grabar
         </button>
         <button
           type="button"
@@ -228,7 +230,8 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
           onClick={stopRecording}
           disabled={disabled || !isRecording}
         >
-          ⏹ Detener
+          <Icon name="stop" />
+          Detener
         </button>
         <button
           type="button"
@@ -236,7 +239,8 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
           onClick={() => fileInputRef.current?.click()}
           disabled={disabled || isRecording || isUploading}
         >
-          📁 Cargar archivo
+          <Icon name="upload" />
+          Cargar archivo
         </button>
         <input
           ref={fileInputRef}
@@ -247,7 +251,8 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
         />
         {isUploading && (
           <button type="button" className="btn btn-cancel" onClick={handleCancelUpload}>
-            ✕ Cancelar
+            <Icon name="x" />
+            Cancelar
           </button>
         )}
         {audioBlob && !isRecording && !isUploading && (
@@ -258,10 +263,12 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
               a.download = 'grabacion.webm'
               a.click()
             }} disabled={disabled}>
-              ⬇ Descargar
+              <Icon name="download" />
+              Descargar
             </button>
             <button type="button" className="btn btn-delete" onClick={handleDelete} disabled={disabled}>
-              🗑 Eliminar
+              <Icon name="trash" />
+              Eliminar
             </button>
           </>
         )}
@@ -280,7 +287,9 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
         <audio controls src={audioUrl} className="audio-preview" />
       )}
 
-      {statusText && <p className="status-message">{statusText}</p>}
+      {statusText && (
+        <p className={`status-message${statusText.startsWith('Error') ? ' status-error' : ''}`} role="status">{statusText}</p>
+      )}
     </section>
   )
 }

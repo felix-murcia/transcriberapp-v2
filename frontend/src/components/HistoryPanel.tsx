@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Icon from './Icon'
 
 interface HistoryItem {
   job_id: string
@@ -101,7 +102,7 @@ export default function HistoryPanel({ isOpen, onClose, onLoad }: HistoryPanelPr
     <div className={`history-panel ${isOpen ? 'open' : ''}`}>
       <div className="history-header">
         <h2 className="history-title">Historial</h2>
-        <button className="btn-close" onClick={onClose}>✕</button>
+        <button className="btn-close" onClick={onClose} aria-label="Cerrar historial"><Icon name="x" /></button>
       </div>
       {loading && <p className="history-loading">Cargando…</p>}
       {!loading && items.length === 0 && (
@@ -133,13 +134,15 @@ export default function HistoryPanel({ isOpen, onClose, onLoad }: HistoryPanelPr
               <button
                 className="history-action-btn"
                 title="Renombrar"
+                aria-label="Renombrar"
                 onClick={e => startEdit(item, e)}
-              >✏️</button>
+              ><Icon name="pencil" size={16} /></button>
               <button
                 className="history-action-btn history-action-delete"
                 title="Eliminar"
+                aria-label="Eliminar"
                 onClick={e => handleDelete(item.job_id, e)}
-              >🗑️</button>
+              ><Icon name="trash" size={16} /></button>
             </div>
           </li>
         ))}

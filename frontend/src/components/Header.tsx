@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useAppContext } from '../context/AppContext'
+import Icon from './Icon'
 
 interface HeaderProps {
   jobId?: string | null
@@ -18,7 +19,10 @@ export default function Header({ jobId }: HeaderProps) {
   return (
     <header className="app-header">
       <h1 className="app-title">
-        <span className="app-name">TranscriberApp</span>
+        <span className="app-name">
+          <span className="app-logo"><Icon name="mic" size={18} /></span>
+          TranscriberApp
+        </span>
         <span
           className={`session-status ${isActive ? 'session-active' : ''}`}
           title={isActive ? `Sesión activa: ${sessionName}` : 'No hay sesión activa'}
@@ -32,6 +36,7 @@ export default function Header({ jobId }: HeaderProps) {
         </p>
       )}
       <button type="button" className="logout-btn" onClick={handleLogout}>
+        <Icon name="logout" size={16} />
         Cerrar sesión
       </button>
     </header>
