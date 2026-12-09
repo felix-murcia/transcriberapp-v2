@@ -60,6 +60,7 @@ class Settings:
     providers: Mapping[str, ProviderConfig] = field(default_factory=dict)
     groq_api_key: str = ""
     groq_model: str = "whisper-large-v3"
+    groq_transcription_url: str = "https://api.groq.com/openai/v1/audio/transcriptions"
     language: str = "es"
     app_base_dir: str = "/app"
     uploads_temp_dir: str = "/tmp/audios_chunks"
@@ -100,6 +101,7 @@ class Settings:
             providers={name: ProviderConfig.from_env(prefix, env) for name, prefix in PROVIDER_PREFIXES.items()},
             groq_api_key=env.get("GROQ_API_KEY", d.groq_api_key),
             groq_model=env.get("GROQ_TTS_MODEL", d.groq_model),
+            groq_transcription_url=_text(env, "GROQ_API_URL_TTS") or d.groq_transcription_url,
             language=env.get("LANGUAGE", d.language),
             app_base_dir=env.get("APP_BASE_DIR", d.app_base_dir),
             uploads_temp_dir=env.get("UPLOADS_TEMP_DIR", d.uploads_temp_dir),

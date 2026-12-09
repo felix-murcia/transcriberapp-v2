@@ -30,10 +30,11 @@ MAX_PARALLEL_CHUNKS = 3
 class GroqAudioTranscriber(AudioTranscriberPort):
     """Groq API-based audio transcriber with chunked support for large files."""
 
-    def __init__(self, api_key: str = "", model: str = "whisper-large-v3", language: str = "es"):
+    def __init__(self, api_key: str = "", model: str = "whisper-large-v3", language: str = "es",
+                 api_url: str = "https://api.groq.com/openai/v1/audio/transcriptions"):
         self.api_key = api_key
         self.model = model
-        self.base_url = "https://api.groq.com/openai/v1/audio/transcriptions"
+        self.base_url = api_url
         self.language = language
 
     # ── internal helpers ────────────────────────────────────────────────────
