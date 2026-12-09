@@ -41,3 +41,24 @@ def test_stored_bytes_sums_chunk_sizes(tmp_path):
     s.put_chunk("ana", "u1", 0, b"abc")
     s.put_chunk("ana", "u1", 1, b"de")
     assert s.stored_bytes("ana", "u1") == 5
+
+
+def _age(path, seconds):
+    import os, time
+    t = time.time() - seconds
+    os.utime(path, (t, t))
+
+
+def test_purge_removes_only_stale_uploads_of_any_owner(tmp_path):
+    s = store(tmp_path)
+    s.put_chunk("ana", "old", 0, b"x")
+    s.put_chunk("bob", "old2", 0, b"x")
+    s.put_chunk("ana", "fresh", 0, b"x")
+    _age(s._dir("ana", "old"), 7200)
+    _age(s._dir("bob", "old2"), 7200)
+    assert s.purge_older_than(3600) == 2
+    assert not s.exists("ana", "old") and not s.exists("bob", "old2") and s.exists("ana", "fresh")
+
+
+def test_purge_on_missing_base_dir_is_a_noop(tmp_path):
+    assert store(tmp_path).purge_older_than(1) == 0

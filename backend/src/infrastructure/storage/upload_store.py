@@ -1,6 +1,7 @@
 """Local-disk staging area for chunked uploads."""
 import hashlib
 import shutil
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -55,6 +56,18 @@ class LocalUploadStore(UploadStorePort):
                 with chunk.open("rb") as src:
                     shutil.copyfileobj(src, out, 1024 * 1024)
         self.discard(owner, upload_id)
+
+    def purge_older_than(self, max_age_seconds):
+        if not self.base_dir.is_dir():
+            return 0
+        cutoff = time.time() - max_age_seconds
+        purged = 0
+        for owner_dir in self.base_dir.iterdir():
+            for upload in owner_dir.iterdir() if owner_dir.is_dir() else ():
+                if upload.is_dir() and upload.stat().st_mtime < cutoff:
+                    shutil.rmtree(upload, ignore_errors=True)
+                    purged += 1
+        return purged
 
     def discard(self, owner, upload_id):
         shutil.rmtree(self._dir(owner, upload_id), ignore_errors=True)

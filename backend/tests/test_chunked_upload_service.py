@@ -9,6 +9,9 @@ class FakeStore:
     def __init__(self):
         self.chunks, self.meta, self.assembled, self.discarded = {}, {}, [], []
 
+    def purge_older_than(self, max_age_seconds):
+        return 0
+
     def put_chunk(self, owner, upload_id, index, data):
         self.chunks.setdefault((owner, upload_id), {})[index] = data
 
@@ -135,3 +138,17 @@ def test_replaying_the_same_chunk_index_does_not_inflate_the_total():
 def test_rejects_inconsistent_chunk_numbering(index, total):
     with pytest.raises(InvalidRequestError):
         first_chunk(limited(), index=index, total=total)
+
+
+def test_starting_an_upload_sweeps_abandoned_ones():
+    class Store(FakeStore):
+        purged = []
+
+        def purge_older_than(self, max_age_seconds):
+            self.purged.append(max_age_seconds)
+            return 0
+
+    store = Store()
+    ChunkedUploadService(store, stale_after_seconds=60).receive_chunk(
+        "ana", "u1", 0, 2, b"x", name="a", mode="resumen", email="", extension="mp3")
+    assert store.purged == [60]

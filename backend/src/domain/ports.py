@@ -217,3 +217,7 @@ class UploadStorePort(ABC):
 
     @abstractmethod
     def discard(self, owner: str, upload_id: str) -> None: ...
+
+    @abstractmethod
+    def purge_older_than(self, max_age_seconds: float) -> int:
+        """Drop staged uploads (any owner) untouched for longer than this; return how many."""
