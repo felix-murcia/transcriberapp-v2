@@ -66,3 +66,17 @@ def test_use_case_does_not_mutate_shared_service_while_running():
     assert summarizer.save_files_seen is True
     assert service.save_files is True
     assert formatter.saved == []
+
+
+def test_domain_service_does_not_print(capsys):
+    service, _, _ = make_service()
+    service.process_text(make_job(), "hola")
+    assert capsys.readouterr().out == ""
+
+
+def test_process_audio_does_not_print(capsys):
+    from backend.tests.test_validation_result import run
+    from backend.src.domain.entities import ValidationResult
+    service, job, _, _ = run(ValidationResult())
+    service.process_audio(job)
+    assert capsys.readouterr().out == ""
