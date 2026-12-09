@@ -2,10 +2,10 @@
 Concrete implementations of output formatting ports.
 """
 import json
-import re
 from pathlib import Path
 from typing import Dict, Any
 
+from backend.src.domain.job_files import job_file_name
 from backend.src.domain.ports import OutputFormatterPort
 
 
@@ -20,9 +20,7 @@ class LocalOutputFormatter(OutputFormatterPort):
         transcripts_dir = self.base_dir / "transcripts"
         transcripts_dir.mkdir(parents=True, exist_ok=True)
         
-        # The job id is client-supplied: keep only filename-safe characters.
-        safe_id = re.sub(r"[^A-Za-z0-9_-]", "", job_id) or "transcription"
-        path = transcripts_dir / f"{safe_id}.txt"
+        path = transcripts_dir / job_file_name(job_id, "txt")
         
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
@@ -34,9 +32,7 @@ class LocalOutputFormatter(OutputFormatterPort):
         outputs_dir = self.base_dir / "outputs"
         outputs_dir.mkdir(parents=True, exist_ok=True)
         
-        base_name = Path(audio_name).stem
-        output_filename = f"{base_name}_{mode}.md"
-        path = outputs_dir / output_filename
+        path = outputs_dir / job_file_name(job_id, "md", mode)
         
         with open(path, "w", encoding="utf-8") as f:
             f.write(content)
@@ -49,7 +45,7 @@ class LocalOutputFormatter(OutputFormatterPort):
         metrics_dir.mkdir(parents=True, exist_ok=True)
         
         base_name = Path(audio_name).stem
-        path = metrics_dir / f"{base_name}_{mode}.json"
+        path = metrics_dir / job_file_name(job_id, "json", mode)
         
         metrics = {
             "job_id": job_id,

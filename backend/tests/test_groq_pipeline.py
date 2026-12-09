@@ -44,7 +44,7 @@ def test_chunks_are_sent_in_parallel_but_joined_in_order(transcriber):
          patch.object(transcriber, "_send_chunk", side_effect=fake_send), \
          patch("os.path.getsize", return_value=1):
         text, meta = transcriber.transcribe("/t/in.mp3")
-    assert text == "text-chunk_000.mp3\ntext-chunk_001.mp3"
+    assert text == "text-in-chunk-000.mp3\ntext-in-chunk-001.mp3"
     assert meta["chunks"] == 2
 
 
@@ -59,3 +59,25 @@ def test_failure_in_any_chunk_fails_the_transcription(transcriber):
          patch("os.path.getsize", return_value=1):
         with pytest.raises(TranscriptionError):
             transcriber.transcribe("/t/in.mp3")
+
+
+def test_intermediate_files_are_named_after_the_audio_which_is_the_job_id(transcriber, tmp_path):
+    """The stored audio is <job_id>.<ext>, so its stem tags every temporary file of the job."""
+    seen = []
+
+    def fake_run(cmd, **kw):
+        seen.append(cmd[-1])
+        open(cmd[-1], "wb").write(b"a" * 100)
+        return Mock(returncode=0, stdout="")
+
+    with patch("subprocess.run", side_effect=fake_run):
+        chunks, tmp_dir = transcriber._to_mp3_chunks(str(tmp_path / "job-123.mp3"))
+    import os
+    assert os.path.basename(tmp_dir).startswith("job-123-groq-")
+    assert os.path.basename(seen[0]) == "job-123-full.mp3"
+    shutil_rmtree(tmp_dir)
+
+
+def shutil_rmtree(path):
+    import shutil
+    shutil.rmtree(path, ignore_errors=True)

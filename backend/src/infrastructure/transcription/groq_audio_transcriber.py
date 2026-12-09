@@ -15,6 +15,7 @@ import requests
 from concurrent.futures import ThreadPoolExecutor
 
 from backend.src.domain.exceptions import TranscriptionError
+from backend.src.domain.job_files import safe_part
 from backend.src.domain.ports import AudioTranscriberPort
 
 logger = logging.getLogger(__name__)
@@ -42,8 +43,10 @@ class GroqAudioTranscriber(AudioTranscriberPort):
 
         Returns (chunk_paths, temp_dir). Caller must delete temp_dir when done.
         """
-        tmp_dir = tempfile.mkdtemp(prefix="groq_chunks_")
-        full_mp3 = os.path.join(tmp_dir, "full.mp3")
+        # The stored audio is named after the job id, so its stem tags every temporary file of the job.
+        tag = safe_part(os.path.splitext(os.path.basename(audio_path))[0], "audio")
+        tmp_dir = tempfile.mkdtemp(prefix=f"{tag}-groq-")
+        full_mp3 = os.path.join(tmp_dir, f"{tag}-full.mp3")
 
         subprocess.run(
             ["ffmpeg", "-y", "-i", audio_path,
@@ -67,7 +70,7 @@ class GroqAudioTranscriber(AudioTranscriberPort):
         n_chunks = math.ceil(mp3_size / max_bytes)
         segment_s = math.ceil(duration_s / n_chunks)
 
-        pattern = os.path.join(tmp_dir, "chunk_%03d.mp3")
+        pattern = os.path.join(tmp_dir, f"{tag}-chunk-%03d.mp3")
         subprocess.run(
             ["ffmpeg", "-y", "-i", full_mp3,
              "-f", "segment", "-segment_time", str(segment_s),
@@ -76,7 +79,7 @@ class GroqAudioTranscriber(AudioTranscriberPort):
         )
 
         chunks = sorted(
-            [os.path.join(tmp_dir, f) for f in os.listdir(tmp_dir) if f.startswith("chunk_")]
+            [os.path.join(tmp_dir, f) for f in os.listdir(tmp_dir) if f.startswith(f"{tag}-chunk-")]
         )
         return chunks, tmp_dir
 
@@ -123,9 +126,11 @@ class GroqAudioTranscriber(AudioTranscriberPort):
             chunks, tmp_dir = self._to_mp3_chunks(audio_path)
             logger.info(f"[GROQ] split into {len(chunks)} chunk(s)")
 
+            tag = safe_part(os.path.splitext(os.path.basename(audio_path))[0], "audio")
+
             def send(indexed):
                 i, chunk = indexed
-                return self._send_chunk(chunk, f"chunk_{i:03d}.mp3", "audio/mpeg")
+                return self._send_chunk(chunk, f"{tag}-chunk-{i:03d}.mp3", "audio/mpeg")
 
             # map() keeps the input order, so the joined text follows the audio timeline.
             with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL_CHUNKS, len(chunks))) as pool:
