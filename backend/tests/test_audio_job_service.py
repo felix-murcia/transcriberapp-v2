@@ -155,3 +155,29 @@ def test_job_can_locate_the_audio_by_a_key_other_than_its_display_name():
     svc = AudioJobService(FakeHistory(), library, FakeProcessor(), FakeNotifier())
     svc.run("owner", "j1", "Reunión", "resumen", None, audio_key="j1")
     assert library.looked_up == "j1"
+
+
+def test_concurrent_jobs_are_limited_but_all_complete():
+    import threading
+    import time
+
+    state = {"now": 0, "peak": 0}
+    lock = threading.Lock()
+
+    class SlowProcessor(FakeProcessor):
+        def execute(self, **kw):
+            with lock:
+                state["now"] += 1
+                state["peak"] = max(state["peak"], state["now"])
+            time.sleep(0.05)
+            with lock:
+                state["now"] -= 1
+            return self.result
+
+    history = FakeHistory()
+    svc = AudioJobService(history, FakeLibrary(), SlowProcessor(), FakeNotifier(), max_concurrent=2)
+    threads = [threading.Thread(target=svc.run, args=("o", f"j{i}", "a", "resumen", None)) for i in range(6)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert state["peak"] == 2
+    assert sum(1 for e in history.events if e[0] == "finish") == 6

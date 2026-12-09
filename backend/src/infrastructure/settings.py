@@ -17,6 +17,7 @@ class Settings:
     uploads_temp_dir: str = "/tmp/audios_chunks"
     max_upload_mb: float = 500
     max_chunk_mb: float = 8
+    max_concurrent_jobs: int = 2
     database_url: str = "sqlite:///./local.db"
     use_sql_job_status: bool = False
     cors_allowed_origins: tuple = ()
@@ -52,6 +53,7 @@ class Settings:
             uploads_temp_dir=env.get("UPLOADS_TEMP_DIR", d.uploads_temp_dir),
             max_upload_mb=float(env.get("MAX_UPLOAD_MB", d.max_upload_mb)),
             max_chunk_mb=float(env.get("MAX_CHUNK_MB", d.max_chunk_mb)),
+            max_concurrent_jobs=int(env.get("MAX_CONCURRENT_JOBS", d.max_concurrent_jobs)),
             database_url=env.get("POSTGRES_URL") or env.get("DATABASE_URL") or d.database_url,
             use_sql_job_status=bool(env.get("DATABASE_URL")) or env.get("ENVIRONMENT") == "production",
             cors_allowed_origins=tuple(o.strip() for o in env.get("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()),
