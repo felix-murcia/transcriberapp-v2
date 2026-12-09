@@ -175,3 +175,11 @@ class AudioLibraryPort(ABC):
 
     @abstractmethod
     def delete(self, path: str) -> None: ...
+
+
+class ChatPort(ABC):
+    """Port to a conversational model that answers about a transcription (driven)."""
+
+    @abstractmethod
+    def stream(self, message, transcription, summaries, history):
+        """Async iterator of text chunks answering ``message``."""
