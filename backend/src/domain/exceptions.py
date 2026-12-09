@@ -23,6 +23,12 @@ class JobNotFoundError(DomainError):
     pass
 
 
+class InvalidRequestError(DomainError):
+    """Raised when a request is well-formed but not acceptable (e.g. blank name)."""
+
+    pass
+
+
 class TranscriptionError(DomainError):
     """Raised when transcription fails."""
 

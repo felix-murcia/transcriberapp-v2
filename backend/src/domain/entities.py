@@ -117,3 +117,26 @@ class ChunkUploadSession:
     def __post_init__(self) -> None:
         if self.created_at is None:
             self.created_at = utc_now()
+
+
+@dataclass
+class TranscriptionRecord:
+    """A stored transcription with the summaries generated for it."""
+
+    job_id: str
+    audio_filename: str
+    mode: str
+    status: str
+    transcription_text: Optional[str] = None
+    summary_output: Optional[str] = None
+    summaries: Dict[str, str] = field(default_factory=dict)
+    created_at: Optional[datetime] = None
+    error_message: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class ConversationMessage:
+    """One chat message attached to a transcription."""
+
+    role: str
+    content: str

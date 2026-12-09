@@ -6,7 +6,7 @@ Copied from legacy and adjusted import paths.
 from abc import ABC, abstractmethod
 from typing import Optional, List, Dict, Any
 
-from .entities import AudioFile, ValidationResult
+from .entities import AudioFile, ConversationMessage, TranscriptionRecord, ValidationResult
 
 
 class AudioTranscriberPort(ABC):
@@ -99,3 +99,79 @@ class FileStoragePort(ABC):
     @abstractmethod
     def save_file(self, content: bytes, filename: str, directory: str) -> str:
         ...
+
+
+class TranscriptionHistoryPort(ABC):
+    """Port for the stored history of transcriptions and their conversations (driven).
+
+    ``owner`` identifies the user (a stable string such as the email). Every read or
+    write is scoped to it: another user's data is simply absent.
+    """
+
+    @abstractmethod
+    def get(self, owner: str, job_id: str) -> Optional[TranscriptionRecord]: ...
+
+    @abstractmethod
+    def job_id_taken_by_other(self, owner: str, job_id: str) -> bool:
+        """True if ``job_id`` exists and belongs to a different user."""
+
+    @abstractmethod
+    def find_by_filename(self, owner: str, audio_filename: str) -> Optional[TranscriptionRecord]: ...
+
+    @abstractmethod
+    def create(
+        self, owner: str, *, job_id: str, audio_filename: str, audio_path: Optional[str], mode: str,
+        email: Optional[str], transcription_text: Optional[str], summary_output: str,
+    ) -> None:
+        """Create a completed record holding one mode summary."""
+
+    @abstractmethod
+    def add_result(
+        self, owner: str, job_id: str, *, audio_filename: str, mode: str, summary: str,
+        transcription_text: Optional[str],
+    ) -> None:
+        """Mark an existing record completed and store one more mode summary."""
+
+    @abstractmethod
+    def list(self, owner: str, limit: int) -> List[TranscriptionRecord]: ...
+
+    @abstractmethod
+    def rename(self, owner: str, job_id: str, new_name: str) -> bool: ...
+
+    @abstractmethod
+    def delete(self, owner: str, job_id: str) -> bool: ...
+
+    @abstractmethod
+    def add_message(self, owner: str, job_id: str, role: str, content: str) -> bool: ...
+
+    @abstractmethod
+    def start_job(self, owner: str, *, job_id: str, audio_filename: str, mode: str, email: Optional[str]) -> None:
+        """Register a job as pending."""
+
+    @abstractmethod
+    def finish_job(self, job_id: str, *, transcription_text: Optional[str], summary_output: Optional[str]) -> None: ...
+
+    @abstractmethod
+    def fail_job(self, job_id: str, error_message: str) -> None: ...
+
+    @abstractmethod
+    def list_messages(self, owner: str, job_id: str) -> Optional[List[ConversationMessage]]:
+        """Messages of a transcription, or ``None`` if it is not the owner's."""
+
+
+class NotificationPort(ABC):
+    """Port to notify a user that a transcription is ready (driven)."""
+
+    @abstractmethod
+    def send_result(self, recipient: str, transcription: str, summary: str, mode: str, job_id: str) -> None: ...
+
+
+class AudioLibraryPort(ABC):
+    """Port to the uploaded audios waiting to be processed (driven)."""
+
+    @abstractmethod
+    def find(self, name: str) -> Optional[str]:
+        """Path of the uploaded audio called ``name`` (any supported extension), if any."""
+
+    @abstractmethod
+    def delete(self, path: str) -> None: ...
