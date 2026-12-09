@@ -281,10 +281,11 @@ async def upload_complete(
     user: dict = Depends(require_user),
 ):
     """Assemble the chunks and start processing in background."""
-    done = await run_in_threadpool(get_upload_service().complete, owner_of(user), uploadId)
     job_id = str(uuid4())
+    done = await run_in_threadpool(get_upload_service().complete, owner_of(user), uploadId, job_id)
     background_tasks.add_task(
         process_audio_job, user=user, job_id=job_id, nombre=done.name, modo=done.mode, email=done.email,
+        audio_key=job_id,
     )
     return {"status": "processing", "job_id": job_id, "message": "Audio recibido. Procesamiento iniciado."}
 

@@ -37,7 +37,9 @@ def send_chunk(env, upload_id="up-1", nombre="reunion", extension="mp3", modo="r
 def test_valid_upload_flow_still_works(env):
     assert send_chunk(env, upload_id="3f2b-uuid_1", nombre="reunión 1").status_code == 200
     assert env.client.post("/api/upload-complete", data={"uploadId": "3f2b-uuid_1"}).status_code == 200
-    assert (env.root / "audios" / "reunión 1.mp3").read_bytes() == b"audio-bytes"
+    job = env.jobs[0]
+    assert job["nombre"] == "reunión 1" and job["audio_key"] == job["job_id"]
+    assert (env.root / "audios" / f"{job['job_id']}.mp3").read_bytes() == b"audio-bytes"
     assert env.jobs[0]["nombre"] == "reunión 1"
 
 
@@ -70,13 +72,13 @@ def test_upload_chunk_rejects_unsupported_extension(env, bad_ext):
 def test_extension_is_normalised(env):
     assert send_chunk(env, extension=".MP3").status_code == 200
     env.client.post("/api/upload-complete", data={"uploadId": "up-1"})
-    assert (env.root / "audios" / "reunion.mp3").exists()
+    assert (env.root / "audios" / f"{env.jobs[0]['job_id']}.mp3").exists()
 
 
 def test_nombre_cannot_escape_audios_directory(env):
     send_chunk(env, nombre="../../pwned.txt")
     assert env.client.post("/api/upload-complete", data={"uploadId": "up-1"}).status_code == 200
-    assert (env.root / "audios" / "pwned.mp3").exists()
+    assert (env.root / "audios" / f"{env.jobs[0]['job_id']}.mp3").exists()
     assert not (env.root.parent / "pwned.mp3").exists()
     assert "/" not in env.jobs[0]["nombre"] and ".." not in env.jobs[0]["nombre"]
 
@@ -118,7 +120,7 @@ def test_other_user_chunks_with_same_upload_id_do_not_mix(env):
         files={"chunk": ("chunk_1", b"intruso")},
     )
     env.client.post("/api/upload-complete", data={"uploadId": "up-1"})
-    assert (env.root / "audios" / "reunion.mp3").read_bytes() == b"audio-bytes"
+    assert (env.root / "audios" / f"{env.jobs[0]['job_id']}.mp3").read_bytes() == b"audio-bytes"
 
 
 def test_oversized_chunk_gets_413(env, monkeypatch):
