@@ -25,7 +25,7 @@ export default function SessionSetup() {
           aria-required="true"
         />
         <small id="name-warning" className="warning-text" hidden={isValid}>
-          El nombre es obligatorio para comenzar.
+          Escribe un nombre de al menos 5 caracteres para activar la grabación.
         </small>
       </div>
     </section>
