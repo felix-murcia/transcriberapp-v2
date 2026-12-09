@@ -8,6 +8,7 @@ MB = 1024 * 1024
 
 @dataclass(frozen=True)
 class Settings:
+    ai_provider: str = "gemini"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash-lite"
     groq_api_key: str = ""
@@ -44,6 +45,7 @@ class Settings:
         env = os.environ if env is None else env
         d = cls()
         return cls(
+            ai_provider=env.get("USE_PROVIDER", d.ai_provider),
             gemini_api_key=env.get("GEMINI_API_KEY", d.gemini_api_key),
             gemini_model=env.get("USE_MODEL", d.gemini_model),
             groq_api_key=env.get("GROQ_API_KEY", d.groq_api_key),

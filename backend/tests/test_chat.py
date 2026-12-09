@@ -9,7 +9,7 @@ from backend.src.application.chat import ChatService
 from backend.src.domain.entities import ConversationMessage
 from backend.src.domain.exceptions import InvalidRequestError
 from backend.src.domain.ports import ChatPort
-from backend.src.infrastructure.ai.gemini_chat import GeminiChat
+from backend.src.infrastructure.ai.gemini.chat import GeminiChat
 
 
 def collect(async_iter):

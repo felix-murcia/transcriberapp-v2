@@ -7,7 +7,7 @@ import json
 import requests
 from backend.src.domain.ports import AISummarizerPort
 from backend.src.infrastructure.ai.prompts import prompt_for
-from backend.src.infrastructure.ai.gemini_api import gemini_headers, gemini_url
+from backend.src.infrastructure.ai.gemini.api import gemini_headers, gemini_url
 
 logger = logging.getLogger(__name__)
 

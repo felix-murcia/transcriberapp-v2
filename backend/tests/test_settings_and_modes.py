@@ -50,7 +50,7 @@ def test_service_is_built_from_injected_settings():
 def test_adapters_no_longer_read_the_environment(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "from-env")
     monkeypatch.setenv("GROQ_API_KEY", "from-env")
-    from backend.src.infrastructure.ai import GeminiAISummarizer
+    from backend.src.infrastructure.ai.gemini import GeminiAISummarizer
     from backend.src.infrastructure.transcription import GroqAudioTranscriber
     assert GeminiAISummarizer().api_key == "" and GroqAudioTranscriber().api_key == ""
 
