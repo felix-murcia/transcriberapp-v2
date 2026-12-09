@@ -21,6 +21,7 @@ from backend.src.infrastructure.dependency_injection import (
     create_transcription_service,
     get_background_tasks_adapter,
 )
+from backend.src.infrastructure.persistence.migrations import migrate_legacy_summaries
 from backend.src.infrastructure.persistence import get_database_url, get_engine, get_session, init_db
 from backend.src.infrastructure.persistence.repositories import (
     UserRepository, TranscriptionRepository, TranscriptionModeRepository, ConversationRepository
@@ -30,50 +31,6 @@ from backend.src.infrastructure.persistence.repositories import (
 DATABASE_URL = get_database_url()
 engine = get_engine()
 init_db()
-
-# Migration: ensure legacy summaries column exists and populate transcription_modes from it
-import sqlalchemy as _sa
-
-with engine.connect() as _conn:
-    # Add summaries column to existing DBs that predate it (needed to read legacy data)
-    try:
-        if DATABASE_URL.startswith("sqlite"):
-            _conn.execute(_sa.text("ALTER TABLE transcriptions ADD COLUMN summaries JSON"))
-        else:
-            _conn.execute(_sa.text("ALTER TABLE transcriptions ADD COLUMN IF NOT EXISTS summaries JSON"))
-        _conn.commit()
-    except Exception:
-        pass  # Already exists
-
-    # Migrate summaries JSON → transcription_modes rows (idempotent)
-    try:
-        rows = _conn.execute(
-            _sa.text("SELECT id, summaries FROM transcriptions WHERE summaries IS NOT NULL AND summaries::text != '{}'")
-        ).fetchall()
-        import json as _json
-        for row in rows:
-            tr_id, summaries_raw = row
-            if not summaries_raw:
-                continue
-            summaries = summaries_raw if isinstance(summaries_raw, dict) else _json.loads(summaries_raw)
-            for mode, summary in summaries.items():
-                try:
-                    _conn.execute(
-                        _sa.text(
-                            "INSERT INTO transcription_modes (transcription_id, mode, summary, status, created_at) "
-                            "VALUES (:tid, :mode, :summary, 'completed', CURRENT_TIMESTAMP) "
-                            + ("ON CONFLICT(transcription_id, mode) DO NOTHING"
-                               if DATABASE_URL.startswith("sqlite")
-                               else "ON CONFLICT (transcription_id, mode) DO NOTHING")
-                        ),
-                        {"tid": tr_id, "mode": mode, "summary": summary},
-                    )
-                except Exception:
-                    pass
-        _conn.commit()
-    except Exception as _e:
-        print(f"[MIGRATION] summaries→transcription_modes: {_e}")
-
 
 def get_db():
     return get_session()
@@ -95,6 +52,11 @@ app = FastAPI(
     description="API for audio transcription and text summarization",
     version="1.0.0",
 )
+
+
+@app.on_event("startup")
+def run_startup_migrations() -> None:
+    migrate_legacy_summaries(engine)
 
 # Add CORS middleware
 app.add_middleware(

@@ -6,8 +6,8 @@ Método: lectura estática del código. No se ejecutó la aplicación ni la suit
 
 ## Estado de las correcciones
 
-Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), y de A6 y B1 la parte de `print` del servicio de dominio.
-Pendientes: C3, A1, resto de A6, M1, M5, M7, M8, M9, B2–B8, CSRF y límite de tamaño total de subida.
+Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6, M8 (path traversal y propiedad de las subidas), y de A6 y B1 la parte de `print` del servicio de dominio.
+Pendientes: C3, A1, resto de A6, M1, M5, M7, M9, B2–B8, CSRF y límite de tamaño total de subida.
 
 ## Resumen ejecutivo
 
@@ -17,7 +17,7 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 |-----------|----------|
 | Crítica   | 3 (2 resueltas) |
 | Alta      | 6 (4 resueltas) |
-| Media     | 9 (4 resueltas) |
+| Media     | 9 (5 resueltas) |
 | Baja      | 8 |
 
 ---
@@ -122,7 +122,7 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 - `runner/web.py` depende de `SessionLocal`, `engine` y modelos ORM concretos.
 - `AudioFile` (value object de dominio) no es inmutable, ni `dataclass(frozen=True)`, y `validation_issues: List[str] | None` obliga a `__post_init__` para normalizar.
 
-### M8. Migraciones de esquema en tiempo de import
+### ✅ M8. Migraciones de esquema en tiempo de import — RESUELTO
 - `runner/web.py:41-83`: `ALTER TABLE` + migración de datos con SQL en crudo, ejecutados al importar el módulo (también en tests y workers). Usa `summaries::text` (solo PostgreSQL) en una rama que corre también con SQLite; las excepciones se silencian con `pass`. Usar Alembic o un script de migración explícito.
 - `Base.metadata.create_all` en import tiene el mismo problema.
 
