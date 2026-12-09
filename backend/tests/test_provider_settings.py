@@ -30,7 +30,7 @@ def test_provider_block_is_parsed_with_types():
 
     assert cfg == ProviderConfig(
         api_key="k", api_url="https://example.test/v1beta/openai/chat/completions", model="gemini-x", max_tokens=1000,
-        temperature=0.7, top_p=0.5, response_format="text", timeout=30.0,
+        temperature=0.7, top_p=0.5, response_format=None, timeout=30.0,
     )
 
 
@@ -95,3 +95,18 @@ def test_an_openai_compatible_api_url_does_not_break_the_native_gemini_endpoint(
         providers.create_summarizer(Settings.from_env(env)).summarize("hola", "resumen")
 
     assert post.call_args.args[0] == "https://generativelanguage.googleapis.com/v1beta/models/m:generateContent"
+
+
+def test_groq_timeout_and_gemini_response_format_are_never_read():
+    """La aplicación fija estos dos valores: ni se usan ni un valor inválido puede romper el arranque."""
+    s = Settings.from_env({"GROQ_TIMEOUT": "no-es-un-número", "GEMINI_RESPONSE_FORMAT": '{"type": "json_object"}',
+                           "GEMINI_TIMEOUT": "30"})
+
+    assert s.provider("groq").timeout is None
+    assert s.provider("gemini").response_format is None
+    assert s.provider("gemini").timeout == 30.0  # el resto del bloque sí se lee
+
+
+def test_the_fixed_values_are_named_constants_of_the_adapters():
+    from backend.src.infrastructure.transcription import groq_audio_transcriber as groq
+    assert groq.REQUEST_TIMEOUT_S == 300

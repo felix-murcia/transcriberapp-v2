@@ -27,6 +27,10 @@ BITRATE = "32k"
 MAX_PARALLEL_CHUNKS = 3
 
 
+# Fixed here on purpose (not GROQ_TIMEOUT): a 70 MB audio takes minutes to transcribe.
+REQUEST_TIMEOUT_S = 300
+
+
 class GroqAudioTranscriber(AudioTranscriberPort):
     """Groq API-based audio transcriber with chunked support for large files."""
 
@@ -94,7 +98,7 @@ class GroqAudioTranscriber(AudioTranscriberPort):
                     headers={"Authorization": f"Bearer {self.api_key}"},
                     files={"file": (filename, f, content_type)},
                     data={"model": self.model, "response_format": "json", "language": self.language},
-                    timeout=300,
+                    timeout=REQUEST_TIMEOUT_S,
                 )
             logger.info(f"[GROQ] chunk={filename} attempt={attempt} status={resp.status_code}")
             if resp.status_code == 429:
