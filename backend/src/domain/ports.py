@@ -160,6 +160,10 @@ class TranscriptionHistoryPort(ABC):
         """Mark a job failed; ``transcription_text`` keeps an already-paid transcription for a later retry."""
 
     @abstractmethod
+    def fail_unfinished_jobs(self, error_message: str) -> int:
+        """Mark every ``pending``/``processing`` job failed (it was interrupted); return how many."""
+
+    @abstractmethod
     def list_messages(self, owner: str, job_id: str) -> Optional[List[ConversationMessage]]:
         """Messages of a transcription, or ``None`` if it is not the owner's."""
 

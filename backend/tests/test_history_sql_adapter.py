@@ -111,3 +111,23 @@ def test_find_returns_none_for_unknown_or_foreign_jobs(svc):
     assert svc.find("bob@x.com", job_id) is None
     assert svc.find("ana@x.com", "nope") is None
     assert svc.find("ana@x.com", job_id).job_id == job_id
+
+
+def test_interrupted_jobs_are_failed_and_finished_ones_untouched(svc):
+    h = svc.history
+    h.start_job("ana@x.com", job_id="p", audio_filename="a", mode="resumen", email=None)
+    h.start_job("ana@x.com", job_id="q", audio_filename="a", mode="resumen", email=None)
+    h.restart_job("q")
+    h.start_job("ana@x.com", job_id="ok", audio_filename="a", mode="resumen", email=None)
+    h.finish_job("ok", transcription_text="T", summary_output="S")
+    assert h.fail_unfinished_jobs("reinicio") == 2
+    assert [(svc.get("ana@x.com", j).status, svc.get("ana@x.com", j).error_message) for j in ("p", "q", "ok")] == [
+        ("failed", "reinicio"), ("failed", "reinicio"), ("completed", None)]
+
+
+def test_interrupted_job_keeps_its_transcription(svc):
+    h = svc.history
+    h.start_job("ana@x.com", job_id="t", audio_filename="a", mode="resumen", email=None)
+    h.fail_unfinished_jobs("reinicio")
+    h.restart_job("t")
+    assert svc.get("ana@x.com", "t").status == "processing"

@@ -125,6 +125,11 @@ async def _invalid_request(_request, exc):
 def run_startup_migrations() -> None:
     migrate_legacy_summaries(get_engine())
 
+
+@app.on_event("startup")
+def recover_interrupted_jobs_on_startup() -> None:
+    get_history_service().recover_interrupted_jobs()
+
 # Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
