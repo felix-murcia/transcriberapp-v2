@@ -54,4 +54,5 @@ CLAUDE.md
 .claude/
 .mcp.json
 .kilo/
-.configscripts/downloads/
+.config
+scripts/downloads/
