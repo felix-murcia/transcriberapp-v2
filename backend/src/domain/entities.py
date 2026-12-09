@@ -131,6 +131,7 @@ class TranscriptionRecord:
     summary_output: Optional[str] = None
     summaries: Dict[str, str] = field(default_factory=dict)
     created_at: Optional[datetime] = None
+    error_message: Optional[str] = None
 
 
 @dataclass(frozen=True)

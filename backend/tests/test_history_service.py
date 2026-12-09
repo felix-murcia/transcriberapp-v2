@@ -61,6 +61,15 @@ class FakeHistory(TranscriptionHistoryPort):
         self.messages.setdefault(job_id, []).append(ConversationMessage(role=role, content=content))
         return True
 
+    def start_job(self, owner, *, job_id, audio_filename, mode, email):
+        self.rows[job_id] = (owner, TranscriptionRecord(job_id=job_id, audio_filename=audio_filename, mode=mode, status="pending"))
+
+    def finish_job(self, job_id, *, transcription_text, summary_output):
+        self.rows[job_id][1].status = "completed"
+
+    def fail_job(self, job_id, error_message):
+        self.rows[job_id][1].status = "failed"
+
     def list_messages(self, owner, job_id):
         return None if not self.get(owner, job_id) else list(self.messages.get(job_id, []))
 

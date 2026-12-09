@@ -45,6 +45,9 @@ class TranscriptionHistoryService:
             raise JobNotFoundError(job_id)
         return record
 
+    def find(self, owner: str, job_id: str) -> Optional[TranscriptionRecord]:
+        return self.history.get(owner, job_id)
+
     def rename(self, owner: str, job_id: str, new_name: str) -> None:
         new_name = (new_name or "").strip()
         if not new_name:

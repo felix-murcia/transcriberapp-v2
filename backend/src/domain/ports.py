@@ -145,5 +145,33 @@ class TranscriptionHistoryPort(ABC):
     def add_message(self, owner: str, job_id: str, role: str, content: str) -> bool: ...
 
     @abstractmethod
+    def start_job(self, owner: str, *, job_id: str, audio_filename: str, mode: str, email: Optional[str]) -> None:
+        """Register a job as pending."""
+
+    @abstractmethod
+    def finish_job(self, job_id: str, *, transcription_text: Optional[str], summary_output: Optional[str]) -> None: ...
+
+    @abstractmethod
+    def fail_job(self, job_id: str, error_message: str) -> None: ...
+
+    @abstractmethod
     def list_messages(self, owner: str, job_id: str) -> Optional[List[ConversationMessage]]:
         """Messages of a transcription, or ``None`` if it is not the owner's."""
+
+
+class NotificationPort(ABC):
+    """Port to notify a user that a transcription is ready (driven)."""
+
+    @abstractmethod
+    def send_result(self, recipient: str, transcription: str, summary: str, mode: str, job_id: str) -> None: ...
+
+
+class AudioLibraryPort(ABC):
+    """Port to the uploaded audios waiting to be processed (driven)."""
+
+    @abstractmethod
+    def find(self, name: str) -> Optional[str]:
+        """Path of the uploaded audio called ``name`` (any supported extension), if any."""
+
+    @abstractmethod
+    def delete(self, path: str) -> None: ...

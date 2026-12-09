@@ -21,11 +21,13 @@ from backend.src.web.schemas import (
 )
 from backend.src.web.uploads import normalize_extension, safe_audio_stem, upload_dir_for
 
+from backend.src.application.audio_jobs import AudioJobService
 from backend.src.application.history import TranscriptionHistoryService
 from backend.src.domain.exceptions import InvalidRequestError, JobNotFoundError
 from backend.src.infrastructure.persistence.history import SQLAlchemyTranscriptionHistory
 from backend.src.application.use_cases import ProcessAudioUseCase, ProcessTextUseCase
-from backend.src.infrastructure.email.system_email_sender import send_transcription_email
+from backend.src.infrastructure.email.system_email_sender import SystemEmailNotifier
+from backend.src.infrastructure.storage.audio_library import LocalAudioLibrary
 from backend.src.infrastructure.dependency_injection import (
     create_transcription_service,
 )
@@ -33,9 +35,6 @@ from backend.src.infrastructure.ai.prompts import label_for
 from backend.src.infrastructure.ai.gemini_api import gemini_headers, gemini_url
 from backend.src.infrastructure.persistence.migrations import migrate_legacy_summaries
 from backend.src.infrastructure.persistence import get_database_url, get_engine, get_session, init_db
-from backend.src.infrastructure.persistence.repositories import (
-    UserRepository, TranscriptionRepository, TranscriptionModeRepository, ConversationRepository
-)
 
 # --- Database setup (shared configuration: infrastructure.persistence) ---
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -56,24 +55,20 @@ def get_history_service() -> TranscriptionHistoryService:
     return TranscriptionHistoryService(SQLAlchemyTranscriptionHistory(get_session))
 
 
+@functools.lru_cache(maxsize=1)
+def get_audio_job_service() -> AudioJobService:
+    return AudioJobService(
+        history=get_history_service().history,
+        library=LocalAudioLibrary("audios"),
+        processor=ProcessAudioUseCase(get_transcription_service()),
+        notifier=SystemEmailNotifier(),
+    )
+
+
 def owner_of(user: dict) -> str:
     """Stable owner key of the authenticated user (same one used for the local user row)."""
     return user.get("email") or f"{user.get('sub')}@oauth"
 
-
-def get_db():
-    return get_session()
-
-
-def get_or_create_user(db, user: dict) -> int:
-    """Return the local user_id for the authenticated user, creating it if needed."""
-    email = owner_of(user)
-    repo = UserRepository(db)
-    local = repo.get_by_email(email)
-    if not local:
-        local = repo.create(email=email, hashed_password="")
-        db.commit()
-    return local.id
 
 # Create FastAPI app
 app = FastAPI(
@@ -182,7 +177,7 @@ async def process_audio(
         success = result.get("status") == True or result.get("status") == "success"
         if success and email:
             try:
-                send_transcription_email(
+                SystemEmailNotifier().send_result(
                     recipient=email,
                     transcription=result.get("transcription", ""),
                     summary=result.get("summary", ""),
@@ -438,101 +433,23 @@ async def upload_cancel(uploadId: str = Form(...), user: dict = Depends(require_
 
 @_api.get("/api/status/{job_id}")
 def get_status(job_id: str, user: dict = Depends(require_user)):
-    """Get the status of a processing job from the database."""
-    db = get_db()
-    try:
-        repo = TranscriptionRepository(db)
-        tr = repo.get_by_job_id_for_user(job_id, get_or_create_user(db, user))
-        if not tr:
-            return {"job_id": job_id, "status": "processing"}
-        return {
-            "job_id": tr.job_id,
-            "status": tr.status,
-            "transcription": tr.transcription_text,
-            "summary": tr.summary_output,
-            "mode": tr.mode,
-            "error": tr.error_message,
-        }
-    finally:
-        db.close()
+    """Get the status of a processing job."""
+    record = get_history_service().find(owner_of(user), job_id)
+    if record is None:
+        return {"job_id": job_id, "status": "processing"}
+    return {
+        "job_id": record.job_id,
+        "status": record.status,
+        "transcription": record.transcription_text,
+        "summary": record.summary_output,
+        "mode": record.mode,
+        "error": record.error_message,
+    }
 
 
 def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: str = None):
-    """Process audio job in background and persist result to DB."""
-    db = get_db()
-    try:
-        user_id = get_or_create_user(db, user)
-        tr_repo = TranscriptionRepository(db)
-
-        # Register job as pending
-        tr_repo.create(
-            user_id=user_id,
-            job_id=job_id,
-            audio_filename=nombre,
-            audio_path=None,
-            mode=modo,
-            email=email,
-        )
-        db.commit()
-
-        # Find the audio file
-        audios_dir = Path("audios")
-        audio_path = None
-        for ext in ['.webm', '.mp3', '.wav', '.m4a', '.ogg']:
-            p = audios_dir / f"{nombre}{ext}"
-            if p.exists():
-                audio_path = p
-                break
-
-        if not audio_path:
-            raise Exception(f"Audio file not found: {nombre}")
-
-        transcription_service = get_transcription_service()
-        use_case = ProcessAudioUseCase(transcription_service)
-        result = use_case.execute(audio_path=str(audio_path), mode=modo, email=email, job_id=job_id)
-
-        logger.debug("[JOB %s] resultado con claves: %s", job_id, sorted(result) if isinstance(result, dict) else type(result).__name__)
-
-        if result.get("status") == "error" or result.get("error"):
-            tr_repo.update_status(job_id, "failed", error_message=result.get("error", "Unknown error"))
-        else:
-            tr_repo.update_status(
-                job_id,
-                "completed",
-                transcription_text=result.get("transcription"),
-                summary_output=result.get("summary"),
-            )
-        db.commit()
-
-        # Enviar email si se proporcionó dirección
-        if email and result.get("status") != "error":
-            try:
-                send_transcription_email(
-                    recipient=email,
-                    transcription=result.get("transcription", ""),
-                    summary=result.get("summary", ""),
-                    mode=modo,
-                    job_id=job_id,
-                )
-            except Exception as e:
-                logger.warning(f"[JOB {job_id}] Email no enviado: {e}")
-
-        # Eliminar audio original para liberar espacio
-        try:
-            audio_path.unlink()
-            logger.info(f"[JOB {job_id}] Audio eliminado: {audio_path}")
-        except Exception as e:
-            logger.error(f"[JOB {job_id}] No se pudo eliminar audio: {e}")
-
-    except Exception as e:
-        logger.exception(f"[JOB {job_id}] Fallo procesando el audio")
-        try:
-            tr_repo.update_status(job_id, "failed", error_message=str(e))
-            db.commit()
-        except Exception:
-            logger.exception(f"[JOB {job_id}] No se pudo marcar el job como fallido")
-    finally:
-        db.close()
+    """Background task: delegate to the audio job use case."""
+    get_audio_job_service().run(owner_of(user), job_id, nombre, modo, email)
 
 
 # =============================================================================

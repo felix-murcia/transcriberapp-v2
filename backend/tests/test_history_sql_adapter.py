@@ -70,3 +70,27 @@ def test_legacy_summary_output_is_exposed_when_mode_row_missing(svc):
         s.query(TranscriptionMode).delete()
         s.commit()
     assert svc.get("ana@x.com", job_id).summaries == {"resumen": "R"}
+
+
+def test_job_lifecycle_pending_then_completed(svc):
+    h = svc.history
+    h.start_job("ana@x.com", job_id="j1", audio_filename="a", mode="resumen", email=None)
+    assert svc.get("ana@x.com", "j1").status == "pending"
+    h.finish_job("j1", transcription_text="T", summary_output="S")
+    rec = svc.get("ana@x.com", "j1")
+    assert (rec.status, rec.transcription_text, rec.summary_output) == ("completed", "T", "S")
+
+
+def test_job_failure_keeps_the_error_message(svc):
+    h = svc.history
+    h.start_job("ana@x.com", job_id="j2", audio_filename="a", mode="resumen", email=None)
+    h.fail_job("j2", "boom")
+    rec = svc.get("ana@x.com", "j2")
+    assert (rec.status, rec.error_message) == ("failed", "boom")
+
+
+def test_find_returns_none_for_unknown_or_foreign_jobs(svc):
+    job_id = save(svc)
+    assert svc.find("bob@x.com", job_id) is None
+    assert svc.find("ana@x.com", "nope") is None
+    assert svc.find("ana@x.com", job_id).job_id == job_id

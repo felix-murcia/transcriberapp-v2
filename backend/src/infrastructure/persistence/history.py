@@ -39,7 +39,7 @@ class SQLAlchemyTranscriptionHistory(TranscriptionHistoryPort):
         return TranscriptionRecord(
             job_id=tr.job_id, audio_filename=tr.audio_filename, mode=tr.mode, status=tr.status,
             transcription_text=tr.transcription_text, summary_output=tr.summary_output,
-            summaries=summaries, created_at=tr.created_at,
+            summaries=summaries, created_at=tr.created_at, error_message=tr.error_message,
         )
 
     def _owned(self, session: Session, owner: str, job_id: str) -> Optional[Transcription]:
@@ -128,6 +128,26 @@ class SQLAlchemyTranscriptionHistory(TranscriptionHistoryPort):
             ConversationRepository(session).add_message(tr.id, role, content)
             session.commit()
             return True
+
+    def start_job(self, owner, *, job_id, audio_filename, mode, email):
+        with self._session_factory() as session:
+            TranscriptionRepository(session).create(
+                user_id=self._user_id(session, owner, create=True), job_id=job_id,
+                audio_filename=audio_filename, audio_path=None, mode=mode, email=email,
+            )
+            session.commit()
+
+    def finish_job(self, job_id, *, transcription_text, summary_output):
+        with self._session_factory() as session:
+            TranscriptionRepository(session).update_status(
+                job_id, "completed", transcription_text=transcription_text, summary_output=summary_output,
+            )
+            session.commit()
+
+    def fail_job(self, job_id, error_message):
+        with self._session_factory() as session:
+            TranscriptionRepository(session).update_status(job_id, "failed", error_message=error_message)
+            session.commit()
 
     def list_messages(self, owner, job_id) -> Optional[List[ConversationMessage]]:
         with self._session_factory() as session:
