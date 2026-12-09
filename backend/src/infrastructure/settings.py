@@ -12,7 +12,7 @@ PROVIDER_PREFIXES = {
 }
 
 
-# Fixed by the application, whatever ai-keys.env says. <PREFIX>_TIMEOUT, <PREFIX>_MAX_TOKENS and <PREFIX>_TEMPERATURE are not read for
+# Fixed by the application, whatever ai-keys.env says. <PREFIX>_TIMEOUT, <PREFIX>_MAX_TOKENS, <PREFIX>_TEMPERATURE and <PREFIX>_TOP_P are not read for
 # any provider (the adapters own realistic values: long audios and summaries need far more than LLM-call defaults),
 # and Gemini's response format would force JSON on Markdown summaries.
 IGNORED_VARIABLES = frozenset({"GEMINI_RESPONSE_FORMAT"})
@@ -26,25 +26,14 @@ def _text(env: Mapping[str, str], name: str) -> Optional[str]:
     return value or None
 
 
-def _number(env: Mapping[str, str], name: str, kind):
-    value = _text(env, name)
-    if value is None:
-        return None
-    try:
-        return kind(value)
-    except ValueError:
-        raise ValueError(f"{name} debe ser numérico, no '{value}'") from None
-
-
 @dataclass(frozen=True)
 class ProviderConfig:
     """Standard parameters of an AI provider block; ``None`` means "use the adapter's default".
 
-    Timeouts, token limits and temperature are deliberately absent: the application fixes them."""
+    Timeouts, token limits, temperature and top_p are deliberately absent: the application fixes them."""
     api_key: str = ""
     api_url: Optional[str] = None
     model: Optional[str] = None
-    top_p: Optional[float] = None
     response_format: Optional[str] = None
 
     @classmethod
@@ -53,7 +42,6 @@ class ProviderConfig:
             api_key=_text(env, f"{prefix}_API_KEY") or "",
             api_url=_text(env, f"{prefix}_API_URL"),
             model=_text(env, f"{prefix}_MODEL"),
-            top_p=_number(env, f"{prefix}_TOP_P", float),
             response_format=_text(env, f"{prefix}_RESPONSE_FORMAT"),
         )
 

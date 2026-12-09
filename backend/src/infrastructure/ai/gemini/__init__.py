@@ -4,19 +4,13 @@ from backend.src.infrastructure.ai.gemini.summarizer import DEFAULT_MODEL, Gemin
 from backend.src.infrastructure.settings import Settings
 
 
-def _given(**values):
-    """Only the parameters the GEMINI_* block sets; the rest keeps the adapter's default."""
-    return {k: v for k, v in values.items() if v is not None}
-
-
-# GEMINI_API_URL / GEMINI_RESPONSE_FORMAT are not applied (nor any *_TIMEOUT / *_MAX_TOKENS / *_TEMPERATURE: the adapters fix them): ai-keys.env points the URL at the
+# GEMINI_API_URL / GEMINI_RESPONSE_FORMAT are not applied (nor any *_TIMEOUT / *_MAX_TOKENS / *_TEMPERATURE / *_TOP_P: the adapters fix them): ai-keys.env points the URL at the
 # OpenAI-compatible endpoint, while these adapters speak Gemini's native REST API.
 
 
 def build_summarizer(settings: Settings) -> GeminiAISummarizer:
     c = settings.provider("gemini")
-    return GeminiAISummarizer(c.api_key, c.model or DEFAULT_MODEL, **_given(
-        top_p=c.top_p))
+    return GeminiAISummarizer(c.api_key, c.model or DEFAULT_MODEL)
 
 
 def build_chat(settings: Settings) -> GeminiChat:
