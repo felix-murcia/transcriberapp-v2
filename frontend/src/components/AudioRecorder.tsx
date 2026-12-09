@@ -13,16 +13,17 @@ interface AudioRecorderProps {
   disabled?: boolean
   onAudioAvailable?: (available: boolean, blob?: Blob) => void
   onJobStarted?: (jobId: string) => void
+  statusText: string
+  setStatusText: (text: string) => void
 }
 
-export default function AudioRecorder({ disabled = false, onAudioAvailable, onJobStarted }: AudioRecorderProps) {
+export default function AudioRecorder({ disabled = false, onAudioAvailable, onJobStarted, statusText, setStatusText }: AudioRecorderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<BlobPart[]>([])
 
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null)
   const [audioUrl, setAudioUrl] = useState<string>('')
-  const [statusText, setStatusText] = useState('')
   const [uploadProgress, setUploadProgress] = useState<number>(-1)
   const [isRecording, setIsRecording] = useState(false)
   const [isUploading, setIsUploading] = useState(false)

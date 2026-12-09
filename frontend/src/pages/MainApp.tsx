@@ -253,10 +253,12 @@ function MainAppContent() {
             disabled={!isSessionActive}
             onAudioAvailable={handleAudioAvailable}
             onJobStarted={handleJobStarted}
+            statusText={statusText}
+            setStatusText={setStatusText}
           />
         )}
         <div className="process-section">
-          {statusText && (
+          {results && statusText && (
             <p className={`status-message${statusText.startsWith('Error') ? ' status-error' : ''}`} role="status">{statusText}</p>
           )}
           {retryJobId && !isProcessing && (
