@@ -21,9 +21,9 @@ class TestFFmpegAudioValidator:
         )
         validator = FFmpegAudioValidator()
         result = validator.validate("/path/to/audio.mp3")
-        assert result["valid"] is True
-        assert result["issues"] == []
-        assert "metadata" in result
+        assert result.valid is True
+        assert result.issues == []
+        assert result.metadata is not None
 
     @patch('subprocess.run')
     def test_validate_ffprobe_failure(self, mock_run):
@@ -34,8 +34,8 @@ class TestFFmpegAudioValidator:
         )
         validator = FFmpegAudioValidator()
         result = validator.validate("/path/to/audio.mp3")
-        assert result["valid"] is False
-        assert len(result["issues"]) > 0
+        assert result.valid is False
+        assert len(result.issues) > 0
 
     @patch('subprocess.run')
     def test_validate_timeout(self, mock_run):
@@ -43,16 +43,16 @@ class TestFFmpegAudioValidator:
         mock_run.side_effect = subprocess.TimeoutExpired(cmd="ffprobe", timeout=30)
         validator = FFmpegAudioValidator()
         result = validator.validate("/path/to/audio.mp3")
-        assert result["valid"] is False
-        assert any("timeout" in i.lower() or "Validation timeout" in i for i in result["issues"])
+        assert result.valid is False
+        assert any("timeout" in i.lower() or "Validation timeout" in i for i in result.issues)
 
     @patch('subprocess.run')
     def test_validate_ffmpeg_not_found(self, mock_run):
         mock_run.side_effect = FileNotFoundError("ffprobe not found")
         validator = FFmpegAudioValidator()
         result = validator.validate("/path/to/audio.mp3")
-        assert result["valid"] is False
-        assert any("FFmpeg" in i or "not found" in i.lower() for i in result["issues"])
+        assert result.valid is False
+        assert any("FFmpeg" in i or "not found" in i.lower() for i in result.issues)
 
     @patch('subprocess.run')
     def test_validate_no_streams(self, mock_run):
@@ -63,5 +63,5 @@ class TestFFmpegAudioValidator:
         )
         validator = FFmpegAudioValidator()
         result = validator.validate("/path/to/audio.mp3")
-        assert result["valid"] is False
-        assert any("stream" in i.lower() for i in result["issues"])
+        assert result.valid is False
+        assert any("stream" in i.lower() for i in result.issues)

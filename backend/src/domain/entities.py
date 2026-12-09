@@ -2,8 +2,8 @@
 Domain entities for TranscriberApp (copied from legacy).
 """
 
-from dataclasses import dataclass
-from typing import Optional, List
+from dataclasses import dataclass, field
+from typing import Any, Dict, Optional, List
 from datetime import datetime
 
 
@@ -45,6 +45,32 @@ class AudioFile:
             self.validation_issues = []
         if self.validation_warnings is None:
             self.validation_warnings = []
+
+
+@dataclass
+class ValidationResult:
+    """Value object with the outcome of validating an audio file.
+
+    ``issues`` block processing; ``warnings`` are informative only.
+    """
+
+    issues: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+    metadata: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+
+    @property
+    def valid(self) -> bool:
+        return not self.issues
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "valid": self.valid,
+            "issues": list(self.issues),
+            "warnings": list(self.warnings),
+            "metadata": self.metadata,
+            "error": self.error,
+        }
 
 
 @dataclass

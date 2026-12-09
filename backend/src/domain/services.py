@@ -53,22 +53,11 @@ class TranscriptionService:
             # 2. Validate audio
             validation_result = self.validator.validate(audio_file.path)
 
-            if not validation_result.get("valid", False):
-                non_length_issues = [
-                    issue for issue in validation_result.get("issues", [])
-                    if "demasiado largo" not in issue.lower() and "too long" not in issue.lower()
-                ]
-                if non_length_issues:
-                    raise AudioValidationError(
-                        f"Audio not valid: {', '.join(non_length_issues)}",
-                        validation_result,
-                    )
-                validation_result["warnings"] = validation_result.get("warnings", []) + [
-                    issue for issue in validation_result.get("issues", [])
-                    if "demasiado largo" in issue.lower() or "too long" in issue.lower()
-                ]
-                validation_result["valid"] = True
-                audio_file.is_valid = False
+            if not validation_result.valid:
+                raise AudioValidationError(
+                    f"Audio not valid: {', '.join(validation_result.issues)}",
+                    validation_result.to_dict(),
+                )
 
             # 3. Transcribe
             print(f"[SVC] Validacion OK. Transcribiendo: {audio_file.path}")
