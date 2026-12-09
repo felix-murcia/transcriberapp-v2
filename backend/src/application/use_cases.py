@@ -93,20 +93,14 @@ class ProcessTextUseCase:
             email=email,
         )
 
-        original_setting = self.transcription_service.save_files
-        self.transcription_service.save_files = save_files
-
-        try:
-            result = self.transcription_service.process_text(job, text)
-            return {
-                "status": result.success,
-                "job_id": result.job_id,
-                "transcription": result.transcription_text,
-                "markdown": result.summary_output,
-                "mode": result.mode,
-            }
-        finally:
-            self.transcription_service.save_files = original_setting
+        result = self.transcription_service.process_text(job, text, save_files=save_files)
+        return {
+            "status": result.success,
+            "job_id": result.job_id,
+            "transcription": result.transcription_text,
+            "markdown": result.summary_output,
+            "mode": result.mode,
+        }
 
 
 class GetJobStatusUseCase:

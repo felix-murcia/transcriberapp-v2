@@ -1,0 +1,68 @@
+"""process_text must take `save_files` per call instead of mutating shared state (A5)."""
+from backend.src.application.use_cases import ProcessTextUseCase
+from backend.src.domain.entities import TranscriptionJob
+from backend.src.domain.services import TranscriptionService
+
+
+class FakeFormatter:
+    def __init__(self):
+        self.saved = []
+
+    def save_transcription(self, job_id, audio_name, text):
+        self.saved.append("transcription")
+
+    def save_output(self, job_id, audio_name, content, mode):
+        self.saved.append("output")
+        return "/out.md"
+
+    def save_metrics(self, job_id, audio_name, summary, mode):
+        return {}
+
+
+class FakeRepo:
+    def set_status(self, job_id, status):
+        pass
+
+
+class SpySummarizer:
+    def __init__(self):
+        self.service = None
+        self.save_files_seen = None
+
+    def summarize(self, text, mode):
+        self.save_files_seen = self.service.save_files
+        return "resumen"
+
+
+def make_service(save_files=True):
+    formatter, summarizer = FakeFormatter(), SpySummarizer()
+    service = TranscriptionService(
+        file_reader=None, validator=None, transcriber=None, summarizer=summarizer,
+        formatter=formatter, job_repo=FakeRepo(), save_files=save_files,
+    )
+    summarizer.service = service
+    return service, formatter, summarizer
+
+
+def make_job():
+    return TranscriptionJob(job_id="j", audio_filename="a.txt", audio_path=None, mode="resumen", email=None)
+
+
+def test_process_text_can_skip_saving_per_call():
+    service, formatter, _ = make_service(save_files=True)
+    service.process_text(make_job(), "hola", save_files=False)
+    assert formatter.saved == []
+
+
+def test_process_text_defaults_to_service_setting():
+    service, formatter, _ = make_service(save_files=True)
+    service.process_text(make_job(), "hola")
+    assert formatter.saved == ["transcription", "output"]
+
+
+def test_use_case_does_not_mutate_shared_service_while_running():
+    service, formatter, summarizer = make_service(save_files=True)
+    ProcessTextUseCase(service).execute(text="hola", mode="resumen", filename="a.txt", save_files=False)
+    assert summarizer.save_files_seen is True
+    assert service.save_files is True
+    assert formatter.saved == []
