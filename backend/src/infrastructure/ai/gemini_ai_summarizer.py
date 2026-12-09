@@ -28,11 +28,9 @@ class GeminiAISummarizer(AISummarizerPort):
         prompt = prompt_for(mode)
 
         request_data = {
-            "contents": [{
-                "parts": [{
-                    "text": f"{prompt}\n\n{text}"
-                }]
-            }],
+            # Rules as system instruction: better format adherence and the transcription cannot override them.
+            "systemInstruction": {"parts": [{"text": prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": text}]}],
             "generationConfig": {
                 "temperature": 0.3,
                 "topK": 1,

@@ -33,13 +33,10 @@ def test_every_mode_has_its_own_j2_template():
     assert expected <= {p.name for p in TEMPLATES.glob("*.j2")}
 
 
-def test_summary_prompts_end_by_asking_for_the_text_to_process():
-    for mode in prompts.SUMMARY_MODES:
-        assert prompts.prompt_for(mode).rstrip().endswith("Texto a procesar:")
-
-
-def test_chat_prompt_is_not_a_summary_prompt():
-    assert "Texto a procesar" not in prompts.prompt_for("chat")
+def test_prompts_do_not_ask_for_the_text_inline():
+    """The transcription arrives as user content, so no prompt ends waiting for it."""
+    for mode in [*prompts.SUMMARY_MODES, "chat"]:
+        assert "Texto a procesar" not in prompts.prompt_for(mode)
 
 
 def test_rendered_prompts_have_no_leftover_template_syntax():
