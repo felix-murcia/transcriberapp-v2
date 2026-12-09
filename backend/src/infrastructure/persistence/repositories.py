@@ -54,6 +54,11 @@ class TranscriptionRepository:
     def get_by_job_id(self, job_id: str) -> Optional[Transcription]:
         return self.session.execute(select(Transcription).where(Transcription.job_id == job_id)).scalar_one_or_none()
 
+    def get_by_job_id_for_user(self, job_id: str, user_id: int) -> Optional[Transcription]:
+        return self.session.execute(
+            select(Transcription).where(Transcription.job_id == job_id, Transcription.user_id == user_id)
+        ).scalar_one_or_none()
+
     def get_by_filename_and_user(self, audio_filename: str, user_id: int) -> Optional[Transcription]:
         return self.session.execute(
             select(Transcription)
