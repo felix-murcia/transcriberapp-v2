@@ -2,6 +2,7 @@
 Concrete implementations of output formatting ports.
 """
 import json
+import re
 from pathlib import Path
 from typing import Dict, Any
 
@@ -19,9 +20,9 @@ class LocalOutputFormatter(OutputFormatterPort):
         transcripts_dir = self.base_dir / "transcripts"
         transcripts_dir.mkdir(parents=True, exist_ok=True)
         
-        # Use job_id as filename base for consistency
-        base_name = Path(audio_name).stem
-        path = transcripts_dir / f"{base_name}.txt"
+        # The job id is client-supplied: keep only filename-safe characters.
+        safe_id = re.sub(r"[^A-Za-z0-9_-]", "", job_id) or "transcription"
+        path = transcripts_dir / f"{safe_id}.txt"
         
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
