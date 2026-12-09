@@ -162,13 +162,13 @@ async def process_audio(
         return JSONResponse(
             status_code=200,
             content={
-                "success": result["success"],
-                "job_id": result.get("job_id"),
-                "transcription": result.get("transcription"),
-                "summary": result.get("summary"),
-                "mode": result.get("mode"),
-                "error": result.get("error"),
-                "error_type": result.get("error_type"),
+                "success": result.success,
+                "job_id": result.job_id,
+                "transcription": result.transcription_text,
+                "summary": result.summary_output,
+                "mode": result.mode,
+                "error": result.error,
+                "error_type": result.error_type,
             },
         )
     except (InvalidRequestError, PayloadTooLargeError):
@@ -212,17 +212,17 @@ async def process_text(payload: ProcessTextIn):
             job_id=job_id,
         )
 
-        logger.info(f"[process-text] mode={mode} markdown_len={len(result.get('markdown') or '')} transcription_len={len(text)}")
+        logger.info(f"[process-text] mode={mode} markdown_len={len(result.summary_output or '')} transcription_len={len(text)}")
 
         return JSONResponse(
             status_code=200,
             content={
-                "success": result.get("status") == True or result.get("status") == "success",
-                "job_id": result.get("job_id"),
-                "transcription": result.get("transcription"),
-                "markdown": result.get("markdown"),
-                "mode": result.get("mode"),
-                "error": result.get("error"),
+                "success": result.success,
+                "job_id": result.job_id,
+                "transcription": result.transcription_text,
+                "markdown": result.summary_output,
+                "mode": result.mode,
+                "error": result.error,
             }
         )
 

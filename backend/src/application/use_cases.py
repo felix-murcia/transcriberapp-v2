@@ -11,7 +11,7 @@ from typing import Optional
 
 from backend.src.domain.ports import JobStatusRepositoryPort
 from backend.src.domain.services import TranscriptionService
-from backend.src.domain.entities import TranscriptionJob
+from backend.src.domain.entities import ProcessingResult, TranscriptionJob
 from backend.src.domain.exceptions import AudioValidationError
 
 
@@ -27,7 +27,7 @@ class ProcessAudioUseCase:
         mode: str,
         email: Optional[str] = None,
         job_id: Optional[str] = None,
-    ) -> dict:
+    ) -> ProcessingResult:
         """Execute audio processing."""
         if job_id is None:
             job_id = str(uuid4())
@@ -43,29 +43,13 @@ class ProcessAudioUseCase:
         )
 
         try:
-            result = self.transcription_service.process_audio(job)
-            return {
-                "status": result.success,
-                "job_id": result.job_id,
-                "transcription": result.transcription_text,
-                "summary": result.summary_output,
-                "mode": result.mode,
-            }
+            return self.transcription_service.process_audio(job)
         except AudioValidationError as e:
-            return {
-                "status": "error",
-                "error_type": "validation_error",
-                "job_id": job_id,
-                "error": str(e),
-                "validation_result": e.validation_result,
-            }
-        except Exception as e:
-            return {
-                "status": "error",
-                "error_type": "processing_error",
-                "job_id": job_id,
-                "error": str(e),
-            }
+            # An invalid audio is an expected outcome, not a crash: report it as a failed result.
+            return ProcessingResult(
+                job_id=job_id, audio_name=audio_filename, mode=mode, success=False,
+                error=str(e), error_type="validation_error", validation_result=e.validation_result,
+            )
 
 
 class ProcessTextUseCase:
@@ -82,7 +66,7 @@ class ProcessTextUseCase:
         email: Optional[str] = None,
         job_id: Optional[str] = None,
         save_files: bool = True,
-    ) -> dict:
+    ) -> ProcessingResult:
         """Execute text processing."""
         if job_id is None:
             job_id = str(uuid4())
@@ -95,14 +79,7 @@ class ProcessTextUseCase:
             email=email,
         )
 
-        result = self.transcription_service.process_text(job, text, save_files=save_files)
-        return {
-            "status": result.success,
-            "job_id": result.job_id,
-            "transcription": result.transcription_text,
-            "markdown": result.summary_output,
-            "mode": result.mode,
-        }
+        return self.transcription_service.process_text(job, text, save_files=save_files)
 
 
 class GetJobStatusUseCase:

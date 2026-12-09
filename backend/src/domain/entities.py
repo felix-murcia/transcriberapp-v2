@@ -81,6 +81,8 @@ class ProcessingResult:
     output_file_path: Optional[str] = None
     success: bool = False
     error: Optional[str] = None
+    error_type: Optional[str] = None
+    validation_result: Optional[dict] = None
 
 
 @dataclass
