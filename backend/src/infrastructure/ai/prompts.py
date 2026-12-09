@@ -35,9 +35,17 @@ SUMMARY_MODES = tuple(m for m in _MODES if m != "chat")
 
 
 @functools.lru_cache(maxsize=None)
-def prompt_for(mode: str) -> str:
-    """Rendered prompt of a mode; unknown modes fall back to the default summary."""
-    return _env.get_template(f"{mode if mode in _MODES else 'resumen'}.j2").render()
+def _render(mode: str, context: tuple) -> str:
+    return _env.get_template(f"{mode if mode in _MODES else 'resumen'}.j2").render(dict(context))
+
+
+def prompt_for(mode: str, **context) -> str:
+    """Rendered prompt of a mode; unknown modes fall back to the default summary.
+
+    ``context`` overrides template variables (``min_points``, ``max_points``); each template
+    declares its own defaults, so calling without context gives the standard prompt.
+    """
+    return _render(mode, tuple(sorted(context.items())))
 
 
 def label_for(mode: str) -> str:

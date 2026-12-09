@@ -81,3 +81,20 @@ def test_technical_prompt_does_not_ask_to_guess_versions():
 def test_summary_prompts_stay_within_a_token_budget():
     """Guards against filler creeping back in: all summary prompts together stay under ~22k characters."""
     assert sum(len(prompts.prompt_for(m)) for m in prompts.SUMMARY_MODES) <= 22000
+
+
+def test_default_point_limits_are_unchanged():
+    assert "no debe exceder los 12 puntos" in prompts.prompt_for("bullet")
+    assert "(Máximo 6)" in prompts.prompt_for("ejecutivo")
+    assert "Entre 3 y 7 puntos" in prompts.prompt_for("resumen")
+
+
+def test_point_limits_can_be_overridden_per_call():
+    assert "no debe exceder los 5 puntos" in prompts.prompt_for("bullet", max_points=5)
+    assert "(Máximo 4)" in prompts.prompt_for("ejecutivo", max_points=4)
+    assert "Entre 2 y 9 puntos" in prompts.prompt_for("resumen", min_points=2, max_points=9)
+
+
+def test_overriding_does_not_leak_into_the_default_prompt():
+    prompts.prompt_for("bullet", max_points=5)
+    assert "12 puntos" in prompts.prompt_for("bullet")
