@@ -42,3 +42,11 @@ def test_prompts_do_not_ask_for_the_text_inline():
 def test_rendered_prompts_have_no_leftover_template_syntax():
     for mode in [*prompts.SUMMARY_MODES, "chat"]:
         assert "{%" not in prompts.prompt_for(mode) and "{{" not in prompts.prompt_for(mode)
+
+
+def test_shared_rules_come_from_partials_and_appear_in_every_team_prompt():
+    for mode in ("refinamiento", "comparative", "product_manager", "project_manager", "quality_assurance"):
+        text = prompts.prompt_for(mode)
+        assert (TEMPLATES / "_markers.j2").read_text() in text
+        assert (TEMPLATES / "_empty_section.j2").read_text() in text
+        assert (TEMPLATES / "_output_only.j2").read_text() in text
