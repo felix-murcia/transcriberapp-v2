@@ -12,9 +12,10 @@ PROVIDER_PREFIXES = {
 }
 
 
-# Fixed by the application, whatever ai-keys.env says: Groq's timeout is meant for LLM calls (transcribing
-# long audios needs far more) and Gemini's response format would force JSON on Markdown summaries.
-IGNORED_VARIABLES = frozenset({"GROQ_TIMEOUT", "GEMINI_RESPONSE_FORMAT"})
+# Fixed by the application, whatever ai-keys.env says. <PREFIX>_TIMEOUT and <PREFIX>_MAX_TOKENS are not read for
+# any provider (the adapters own realistic values: long audios and summaries need far more than LLM-call defaults),
+# and Gemini's response format would force JSON on Markdown summaries.
+IGNORED_VARIABLES = frozenset({"GEMINI_RESPONSE_FORMAT"})
 
 
 def _text(env: Mapping[str, str], name: str) -> Optional[str]:
@@ -37,15 +38,15 @@ def _number(env: Mapping[str, str], name: str, kind):
 
 @dataclass(frozen=True)
 class ProviderConfig:
-    """Standard parameters of an AI provider block; ``None`` means "use the adapter's default"."""
+    """Standard parameters of an AI provider block; ``None`` means "use the adapter's default".
+
+    Timeouts and token limits are deliberately absent: the application fixes them."""
     api_key: str = ""
     api_url: Optional[str] = None
     model: Optional[str] = None
-    max_tokens: Optional[int] = None
     temperature: Optional[float] = None
     top_p: Optional[float] = None
     response_format: Optional[str] = None
-    timeout: Optional[float] = None
 
     @classmethod
     def from_env(cls, prefix: str, env: Mapping[str, str]) -> "ProviderConfig":
@@ -53,11 +54,9 @@ class ProviderConfig:
             api_key=_text(env, f"{prefix}_API_KEY") or "",
             api_url=_text(env, f"{prefix}_API_URL"),
             model=_text(env, f"{prefix}_MODEL"),
-            max_tokens=_number(env, f"{prefix}_MAX_TOKENS", int),
             temperature=_number(env, f"{prefix}_TEMPERATURE", float),
             top_p=_number(env, f"{prefix}_TOP_P", float),
             response_format=_text(env, f"{prefix}_RESPONSE_FORMAT"),
-            timeout=_number(env, f"{prefix}_TIMEOUT", float),
         )
 
 
