@@ -25,8 +25,8 @@ def test_owners_are_isolated(tmp_path):
 def test_metadata_roundtrip_and_missing(tmp_path):
     s = store(tmp_path)
     assert s.get_metadata("ana", "u1") is None
-    s.put_metadata("ana", "u1", {"extension": "mp3", "name": "a", "mode": "resumen", "email": ""})
-    assert s.get_metadata("ana", "u1") == {"extension": "mp3", "name": "a", "mode": "resumen", "email": ""}
+    s.put_metadata("ana", "u1", {"extension": "mp3", "name": "a", "mode": "resumen", "email": "", "total": "3"})
+    assert s.get_metadata("ana", "u1") == {"extension": "mp3", "name": "a", "mode": "resumen", "email": "", "total": "3"}
 
 
 def test_discard_removes_everything(tmp_path):

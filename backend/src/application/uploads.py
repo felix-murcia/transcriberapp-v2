@@ -71,7 +71,7 @@ class ChunkedUploadService:
             self.store.purge_older_than(self.stale_after_seconds)
             self.store.put_metadata(owner, upload_id, {
                 "extension": extension, "name": safe_audio_stem(name),
-                "mode": _one_line(mode), "email": _one_line(email),
+                "mode": _one_line(mode), "email": _one_line(email), "total": str(total),
             })
         self.store.put_chunk(owner, upload_id, index, data)
         if self.store.stored_bytes(owner, upload_id) > self.max_total_bytes:
@@ -86,6 +86,9 @@ class ChunkedUploadService:
             raise InvalidRequestError("Metadata no encontrada")
         if self.store.chunk_count(owner, upload_id) == 0:
             raise InvalidRequestError("No se encontraron chunks")
+        expected = int(meta["total"]) if (meta.get("total") or "").isdigit() else None
+        if expected is not None and self.store.received_indices(owner, upload_id) != list(range(expected)):
+            raise InvalidRequestError("Faltan chunks: la subida está incompleta")
         mode = meta.get("mode") or "resumen"
         if mode not in VALID_MODES:
             raise InvalidRequestError("Modo inválido")
