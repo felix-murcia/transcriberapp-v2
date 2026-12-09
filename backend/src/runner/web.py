@@ -1,5 +1,6 @@
 """Web layer - FastAPI application with REST API endpoints."""
 
+import logging
 from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException, BackgroundTasks, Request, Depends
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,6 +29,9 @@ from backend.src.infrastructure.persistence.repositories import (
 )
 
 # --- Database setup (shared configuration: infrastructure.persistence) ---
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+logger = logging.getLogger(__name__)
+
 DATABASE_URL = get_database_url()
 engine = get_engine()
 init_db()
@@ -151,7 +155,7 @@ async def process_audio(
                     job_id=job_id,
                 )
             except Exception as e:
-                print(f"[EMAIL] No enviado: {e}")
+                logger.error(f"[EMAIL] No enviado: {e}")
 
         return JSONResponse(
             status_code=200,
@@ -215,7 +219,7 @@ async def process_text(payload: dict):
             job_id=job_id,
         )
 
-        print(f"[process-text] mode={mode} markdown_len={len(result.get('markdown') or '')} transcription_len={len(text)}")
+        logger.info(f"[process-text] mode={mode} markdown_len={len(result.get('markdown') or '')} transcription_len={len(text)}")
 
         return JSONResponse(
             status_code=200,
@@ -455,7 +459,7 @@ def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: st
         use_case = ProcessAudioUseCase(transcription_service)
         result = use_case.execute(audio_path=str(audio_path), mode=modo, email=email, job_id=job_id)
 
-        print(f"[JOB {job_id}] raw result: {result}")
+        logger.debug("[JOB %s] resultado con claves: %s", job_id, sorted(result) if isinstance(result, dict) else type(result).__name__)
 
         if result.get("status") == "error" or result.get("error"):
             tr_repo.update_status(job_id, "failed", error_message=result.get("error", "Unknown error"))
@@ -479,17 +483,17 @@ def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: st
                     job_id=job_id,
                 )
             except Exception as e:
-                print(f"[JOB {job_id}] Email no enviado: {e}")
+                logger.warning(f"[JOB {job_id}] Email no enviado: {e}")
 
         # Eliminar audio original para liberar espacio
         try:
             audio_path.unlink()
-            print(f"[JOB {job_id}] Audio eliminado: {audio_path}")
+            logger.info(f"[JOB {job_id}] Audio eliminado: {audio_path}")
         except Exception as e:
-            print(f"[JOB {job_id}] No se pudo eliminar audio: {e}")
+            logger.error(f"[JOB {job_id}] No se pudo eliminar audio: {e}")
 
     except Exception as e:
-        print(f"[JOB {job_id}] EXCEPTION: {e}")
+        logger.exception(f"[JOB {job_id}] Fallo procesando el audio")
         try:
             tr_repo.update_status(job_id, "failed", error_message=str(e))
             db.commit()
