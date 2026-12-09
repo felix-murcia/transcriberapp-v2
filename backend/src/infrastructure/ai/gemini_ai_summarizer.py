@@ -2,12 +2,15 @@
 Google Gemini AI summarizer implementation.
 """
 
+import logging
 import os
 import json
 import requests
 from backend.src.domain.ports import AISummarizerPort
 
 # ── Prompts (migrated from legacy) ───────────────────────────────────────────
+
+logger = logging.getLogger(__name__)
 
 _PROMPT_DEFAULT = """Eres un asistente de resúmenes versátil y de alta calidad. Tu función es transformar cualquier texto (transcripciones, notas, conversaciones) en un resumen claro, bien estructurado y accionable. Actúas como el agente por defecto en un sistema de transcripción con IA, por lo que debes ser confiable, preciso y útil para una amplia variedad de usuarios y contextos.
 
@@ -503,7 +506,7 @@ class GeminiAISummarizer(AISummarizerPort):
         )
 
         if response.status_code != 200:
-            print(f"[Gemini API Error] {response.status_code} - {response.text}")
+            logger.error(f"[Gemini API Error] {response.status_code} - {response.text}")
             raise Exception("Ha ocurrido un error interno al generar el resumen. Por favor, verifica la configuración de claves API de IA o vuelve a intentarlo más tarde.")
 
         result = response.json()

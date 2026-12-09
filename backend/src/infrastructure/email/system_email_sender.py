@@ -1,7 +1,10 @@
 """Email sender using the system 'mail' command (sendmail-compatible)."""
 
+import logging
 import subprocess
 
+
+logger = logging.getLogger(__name__)
 
 def send_transcription_email(recipient: str, transcription: str, summary: str, mode: str, job_id: str) -> None:
     """Send transcription results to recipient via system mail command."""
@@ -14,4 +17,4 @@ def send_transcription_email(recipient: str, transcription: str, summary: str, m
         check=True,
         timeout=30,
     )
-    print(f"[EMAIL] Enviado a {recipient} (job={job_id})")
+    logger.info(f"[EMAIL] Enviado a {recipient} (job={job_id})")

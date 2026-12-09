@@ -3,6 +3,7 @@ Groq API-based audio transcriber implementation.
 Handles large files by splitting into chunks using local ffmpeg.
 """
 
+import logging
 import os
 import math
 import json
@@ -15,6 +16,8 @@ import requests
 
 from backend.src.domain.exceptions import TranscriptionError
 from backend.src.domain.ports import AudioTranscriberPort
+
+logger = logging.getLogger(__name__)
 
 MAX_GROQ_MB = 22  # stay under Groq's 25MB hard limit
 
@@ -85,18 +88,18 @@ class GroqAudioTranscriber(AudioTranscriberPort):
                     data={"model": self.model, "response_format": "json", "language": self.language},
                     timeout=300,
                 )
-            print(f"[GROQ] chunk={filename} attempt={attempt} status={resp.status_code}")
+            logger.info(f"[GROQ] chunk={filename} attempt={attempt} status={resp.status_code}")
             if resp.status_code == 429:
                 wait = int(resp.headers.get("Retry-After", 30 * attempt))
-                print(f"[GROQ] rate limited, waiting {wait}s")
+                logger.warning(f"[GROQ] rate limited, waiting {wait}s")
                 if attempt < max_retries:
                     time.sleep(wait)
                     continue
             if resp.status_code != 200:
-                print(f"[Groq API Error] HTTP {resp.status_code}: {resp.text[:300]}")
+                logger.error(f"[Groq API Error] HTTP {resp.status_code}: {resp.text[:300]}")
                 raise TranscriptionError("Error interno al transcribir el audio. Por favor, verifica la configuración de Groq o intenta más tarde.")
             text = resp.json().get("text", "").strip()
-            print(f"[GROQ] got {len(text)} chars")
+            logger.info(f"[GROQ] got {len(text)} chars")
             return text
         raise TranscriptionError("Groq rate limit persists after max retries")
 
@@ -108,13 +111,13 @@ class GroqAudioTranscriber(AudioTranscriberPort):
             raise RuntimeError("GROQ_API_KEY not set")
 
         file_size = os.path.getsize(audio_path)
-        print(f"[GROQ] transcribing {audio_path} ({file_size / 1024 / 1024:.1f} MB)")
+        logger.info(f"[GROQ] transcribing {audio_path} ({file_size / 1024 / 1024:.1f} MB)")
 
         tmp_dir = None
         try:
             # Always convert+chunk so we control format and size
             chunks, tmp_dir = self._to_mp3_chunks(audio_path)
-            print(f"[GROQ] split into {len(chunks)} chunk(s)")
+            logger.info(f"[GROQ] split into {len(chunks)} chunk(s)")
 
             texts = []
             for i, chunk in enumerate(chunks):
