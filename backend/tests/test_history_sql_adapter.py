@@ -97,6 +97,15 @@ def test_failed_job_can_keep_its_transcription(svc):
     assert (rec.status, rec.error_message, rec.transcription_text) == ("failed", "boom", "T")
 
 
+def test_restarting_a_failed_job_clears_the_error_and_keeps_the_transcription(svc):
+    h = svc.history
+    h.start_job("ana@x.com", job_id="j4", audio_filename="a", mode="resumen", email=None)
+    h.fail_job("j4", "boom", transcription_text="T")
+    h.restart_job("j4")
+    rec = svc.get("ana@x.com", "j4")
+    assert (rec.status, rec.error_message, rec.transcription_text) == ("processing", None, "T")
+
+
 def test_find_returns_none_for_unknown_or_foreign_jobs(svc):
     job_id = save(svc)
     assert svc.find("bob@x.com", job_id) is None

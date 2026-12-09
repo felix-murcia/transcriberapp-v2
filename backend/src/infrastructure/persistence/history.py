@@ -144,6 +144,11 @@ class SQLAlchemyTranscriptionHistory(TranscriptionHistoryPort):
             )
             session.commit()
 
+    def restart_job(self, job_id):
+        with self._session_factory() as session:
+            TranscriptionRepository(session).update_status(job_id, "processing", error_message=None)
+            session.commit()
+
     def fail_job(self, job_id, error_message, transcription_text=None):
         extra = {"transcription_text": transcription_text} if transcription_text else {}
         with self._session_factory() as session:
