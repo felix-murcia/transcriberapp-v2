@@ -76,3 +76,8 @@ def test_bullet_example_contains_only_title_and_bullets():
 def test_technical_prompt_does_not_ask_to_guess_versions():
     text = prompts.prompt_for("tecnico")
     assert "versión estable actual" not in text and "no la supongas" in text
+
+
+def test_summary_prompts_stay_within_a_token_budget():
+    """Guards against filler creeping back in: all summary prompts together stay under ~22k characters."""
+    assert sum(len(prompts.prompt_for(m)) for m in prompts.SUMMARY_MODES) <= 22000
