@@ -184,6 +184,14 @@ async def retry_summary(job_id: str, background_tasks: BackgroundTasks, user: di
     return {"success": True, "status": "processing", "job_id": job_id}
 
 
+@_api.post("/api/retry-audio/{job_id}")
+async def retry_audio(job_id: str, background_tasks: BackgroundTasks, user: dict = Depends(require_user)):
+    """Reprocess a failed job with the audio still stored on the server (no new upload)."""
+    get_audio_job_service().retry_start(owner_of(user), job_id)
+    background_tasks.add_task(retry_audio_job, user=user, job_id=job_id)
+    return {"success": True, "status": "processing", "job_id": job_id}
+
+
 @_api.post("/api/process-text")
 async def process_text(payload: ProcessTextIn):
     """
@@ -313,6 +321,11 @@ def get_status(job_id: str, user: dict = Depends(require_user)):
 def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: str = None, audio_key: str = None):
     """Background task: delegate to the audio job use case."""
     get_audio_job_service().run(owner_of(user), job_id, nombre, modo, email, audio_key=audio_key)
+
+
+def retry_audio_job(user: dict, job_id: str):
+    """Background task: process again the stored audio of a failed job."""
+    get_audio_job_service().retry_run(owner_of(user), job_id)
 
 
 def retry_summary_job(user: dict, job_id: str):

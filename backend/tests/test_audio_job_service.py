@@ -80,11 +80,11 @@ def test_no_email_means_no_notification():
     assert notifier.sent == []
 
 
-def test_error_result_marks_failed_without_notifying_but_still_frees_the_audio():
+def test_error_result_marks_failed_without_notifying_and_keeps_the_audio_for_a_retry():
     svc, history, library, _, notifier = build(processor=FakeProcessor(ProcessingResult("j1", "a", "resumen", success=False, error="boom", error_type="processing_error")))
     svc.run("ana", "j1", "reunion", "resumen", "ana@x.com")
     assert history.events[-1] == ("fail", "j1", "boom")
-    assert notifier.sent == [] and library.deleted == ["/audios/a.mp3"]
+    assert notifier.sent == [] and library.deleted == []
 
 
 def test_missing_audio_marks_job_failed():
@@ -197,3 +197,67 @@ def test_concurrent_jobs_are_limited_but_all_complete():
     [t.join() for t in threads]
     assert state["peak"] == 2
     assert sum(1 for e in history.events if e[0] == "finish") == 6
+
+
+# --- retry a failed job with the audio that is still stored on the server ---
+from backend.src.domain.entities import TranscriptionRecord
+from backend.src.domain.exceptions import JobNotFoundError
+
+
+class RetryHistory(FakeHistory):
+    def __init__(self, record):
+        super().__init__()
+        self.record = record
+
+    def get(self, owner, job_id):
+        return self.record if self.record and job_id == self.record.job_id else None
+
+    def restart_job(self, job_id):
+        self.events.append(("restart", job_id))
+
+
+def failed_record(status="failed"):
+    return TranscriptionRecord(job_id="j1", audio_filename="reunion", mode="tecnico", status=status)
+
+
+def build_retry(record, library=None):
+    history = RetryHistory(record)
+    library = library or FakeLibrary()
+    processor = FakeProcessor()
+    return AudioJobService(history, library, processor, FakeNotifier()), history, library, processor
+
+
+def test_retry_start_puts_the_failed_job_back_to_processing():
+    svc, history, *_ = build_retry(failed_record())
+    svc.retry_start("ana", "j1")
+    assert history.events == [("restart", "j1")]
+
+
+def test_retry_start_rejects_unknown_jobs_and_jobs_that_did_not_fail():
+    with pytest.raises(JobNotFoundError):
+        build_retry(None)[0].retry_start("ana", "j1")
+    with pytest.raises(InvalidRequestError):
+        build_retry(failed_record("completed"))[0].retry_start("ana", "j1")
+
+
+def test_retry_start_explains_when_the_audio_is_gone_and_leaves_the_job_failed():
+    svc, history, *_ = build_retry(failed_record(), library=FakeLibrary(path=None))
+    with pytest.raises(InvalidRequestError, match="audio"):
+        svc.retry_start("ana", "j1")
+    assert history.events == []
+
+
+def test_retry_run_reprocesses_the_stored_audio_under_the_same_job():
+    svc, history, library, processor = build_retry(failed_record())
+    svc.retry_run("ana", "j1")
+    assert processor.calls == [{"audio_path": "/audios/a.mp3", "mode": "tecnico", "email": None, "job_id": "j1"}]
+    assert history.events == [("finish", "j1", "T", "S")]
+    assert library.deleted == ["/audios/a.mp3"]
+
+
+def test_retry_run_failure_is_stored_on_the_job_and_keeps_the_audio():
+    svc, history, library, _ = build_retry(failed_record())
+    svc.processor.raises = RuntimeError("otra vez")
+    svc.retry_run("ana", "j1")
+    assert history.events[-1] == ("fail", "j1", "otra vez")
+    assert library.deleted == []
