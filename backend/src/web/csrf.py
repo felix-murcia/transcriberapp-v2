@@ -1,5 +1,5 @@
 """Origin check for state-changing requests (defence in depth on top of SameSite=Lax)."""
-import os
+from backend.src.infrastructure.settings import Settings
 from urllib.parse import urlsplit
 
 from fastapi import Request
@@ -13,9 +13,8 @@ def _trusted_hosts(request: Request) -> set:
     forwarded = request.headers.get("x-forwarded-host")
     if forwarded:
         hosts.add(forwarded.split(",")[0].strip())
-    for origin in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(","):
-        if origin.strip():
-            hosts.add(urlsplit(origin.strip()).netloc)
+    for origin in Settings.from_env().cors_allowed_origins:
+        hosts.add(urlsplit(origin).netloc)
     hosts.discard("")
     return hosts
 

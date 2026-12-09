@@ -1,11 +1,11 @@
 """OAuth2 PKCE authentication routes for TranscriberApp v2."""
 
-import os
 import secrets
 import base64
 import hashlib
 import json
 import time
+from backend.src.infrastructure.settings import Settings
 from urllib.parse import urlencode
 
 import httpx
@@ -33,14 +33,15 @@ def _cleanup_expired_sessions():
 
 
 def _get_config() -> dict:
+    s = Settings.from_env()
     return {
-        "oauth2_url": os.environ.get("PUBLIC_OAUTH2_URL", "http://localhost:8080").rstrip("/"),
-        "oauth2_internal_url": os.environ.get("OAUTH2_URL", "http://localhost:8080").rstrip("/"),
-        "client_id": os.environ.get("OAUTH2_CLIENT_ID", "transcriberapp"),
-        "client_secret": os.environ.get("OAUTH2_CLIENT_SECRET", ""),
-        "redirect_uri": os.environ.get("PUBLIC_REDIRECT_URI", "http://localhost:8002/oauth/callback"),
-        "token_endpoint": os.environ.get("OAUTH2_TOKEN_ENDPOINT", "/oauth2/token"),
-        "userinfo_endpoint": os.environ.get("OAUTH2_USERINFO_ENDPOINT", "/userinfo"),
+        "oauth2_url": s.oauth2_url,
+        "oauth2_internal_url": s.oauth2_internal_url,
+        "client_id": s.oauth2_client_id,
+        "client_secret": s.oauth2_client_secret,
+        "redirect_uri": s.oauth2_redirect_uri,
+        "token_endpoint": s.oauth2_token_endpoint,
+        "userinfo_endpoint": s.oauth2_userinfo_endpoint,
     }
 
 

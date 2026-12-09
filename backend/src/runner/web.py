@@ -6,7 +6,6 @@ from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException, B
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
-import os
 from uuid import uuid4
 
 from backend.src.web.auth.routes import router as auth_router
@@ -34,7 +33,7 @@ from backend.src.infrastructure.dependency_injection import (
 from backend.src.infrastructure.persistence.migrations import migrate_legacy_summaries
 from backend.src.infrastructure.persistence import get_engine, get_session, init_db
 
-logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+logging.basicConfig(level=Settings.from_env().log_level)
 logger = logging.getLogger(__name__)
 
 init_db()  # composition root: schema exists before the first request
@@ -121,7 +120,7 @@ def run_startup_migrations() -> None:
 # Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()],
+    allow_origins=list(get_settings().cors_allowed_origins),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

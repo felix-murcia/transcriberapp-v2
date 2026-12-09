@@ -1,7 +1,7 @@
 """FastAPI dependencies for authentication."""
 
-import os
 
+from backend.src.infrastructure.settings import Settings
 from fastapi import HTTPException, Request
 
 from backend.src.web.auth.session import verify_session_token
@@ -10,7 +10,7 @@ SESSION_COOKIE = "session"
 
 
 def get_session_secret() -> str:
-    return os.environ.get("SESSION_SECRET", "")
+    return Settings.from_env().session_secret
 
 
 def get_current_user_or_none(request: Request):

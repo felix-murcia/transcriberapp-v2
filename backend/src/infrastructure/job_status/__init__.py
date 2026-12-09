@@ -1,6 +1,7 @@
 """Infrastructure layer - job status repository implementations.
 Concrete implementations of job status tracking ports using SQLAlchemy.
 """
+from backend.src.infrastructure.settings import Settings
 from typing import Optional, Dict, Any
 
 from sqlalchemy.orm import Session
@@ -89,8 +90,7 @@ def get_job_status_repository() -> JobStatusRepositoryPort:
     """
     global _job_status_repo_instance
     if _job_status_repo_instance is None:
-        import os
-        if os.getenv("DATABASE_URL") or os.getenv("ENVIRONMENT") == "production":
+        if Settings.from_env().use_sql_job_status:
             _job_status_repo_instance = SQLAlchemyJobStatusRepository()
         else:
             _job_status_repo_instance = InMemoryJobStatusRepository()
