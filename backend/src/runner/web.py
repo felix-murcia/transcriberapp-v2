@@ -18,6 +18,7 @@ from backend.src.application.uploads import ChunkedUploadService
 from backend.src.infrastructure.storage.upload_store import LocalUploadStore
 
 from backend.src.application.audio_jobs import AudioJobService, ImmediateAudioService
+from backend.src.web.csrf import csrf_origin_middleware
 from backend.src.application.chat import ChatService
 from backend.src.infrastructure.ai.gemini_chat import GeminiChat
 from backend.src.application.history import TranscriptionHistoryService
@@ -112,6 +113,7 @@ app.add_middleware(
 )
 
 # Auth routes (login/callback/check/logout) — no auth required on these
+app.middleware("http")(csrf_origin_middleware)
 app.include_router(auth_router)
 
 # Router for protected endpoints — all require logged_in cookie
