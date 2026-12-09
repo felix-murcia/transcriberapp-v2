@@ -7,7 +7,7 @@ Método: lectura estática del código. No se ejecutó la aplicación ni la suit
 ## Estado de las correcciones
 
 Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, A1, C3, límite de tamaño de subida (`MAX_UPLOAD_MB`/`MAX_CHUNK_MB`, 413), CSRF (comprobación de Origin/Referer en peticiones no seguras; reutiliza `CORS_ALLOWED_ORIGINS`), A6, M7, B1, B2, B3, B4, B5, B6, B7, B8, M1, M5.
-Pendientes: ninguno de los hallazgos listados. Opcional: migrar a `Settings` lo que aún lee el entorno por su cuenta (base de datos, `job_status`, CORS, autenticación).
+Pendientes: ninguno de los hallazgos listados.
 
 ## Resumen ejecutivo
 
@@ -86,7 +86,7 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 
 ## 3. Medias
 
-### ✅ M1. Raíz de composición dispersa y sin configuración inyectada — RESUELTO (`Settings` leída una vez e inyectada a los adaptadores; el servicio se construye una sola vez)
+### ✅ M1. Raíz de composición dispersa y sin configuración inyectada — RESUELTO (toda la configuración pasa por `Settings`: ningún módulo salvo `settings.py` toca `os.environ`, lo vigila un test; el servicio se construye una sola vez)
 - `infrastructure/dependency_injection.py` crea todo con constructores sin argumentos. Cada adaptador lee `os.getenv` por su cuenta (`GroqAudioTranscriber:24-27`, `GeminiAISummarizer:472-473`, `LocalOutputFormatter:16`, la factory de job status), mientras que `config.py` existe y no se usa.
 - `create_transcription_service()` se invoca en cada petición (`runner/web.py:~165`, `~497`), reconstruyendo todos los adaptadores y el cliente.
 - `file_storage = LocalFileStorage()` se crea y no se usa (`dependency_injection.py:25`); los `get_*` auxiliares no tienen consumidores aparentes.

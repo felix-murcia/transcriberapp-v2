@@ -53,3 +53,53 @@ def test_adapters_no_longer_read_the_environment(monkeypatch):
     from backend.src.infrastructure.ai import GeminiAISummarizer
     from backend.src.infrastructure.transcription import GroqAudioTranscriber
     assert GeminiAISummarizer().api_key == "" and GroqAudioTranscriber().api_key == ""
+
+
+# --- remaining configuration moved into Settings ---
+def test_database_url_precedence_and_default():
+    assert Settings.from_env({}).database_url == "sqlite:///./local.db"
+    assert Settings.from_env({"DATABASE_URL": "d"}).database_url == "d"
+    assert Settings.from_env({"DATABASE_URL": "d", "POSTGRES_URL": "p"}).database_url == "p"
+
+
+def test_sql_job_status_only_in_production_or_with_database_url():
+    assert Settings.from_env({}).use_sql_job_status is False
+    assert Settings.from_env({"DATABASE_URL": "d"}).use_sql_job_status is True
+    assert Settings.from_env({"ENVIRONMENT": "production"}).use_sql_job_status is True
+    assert Settings.from_env({"POSTGRES_URL": "p"}).use_sql_job_status is False
+
+
+def test_cors_origins_are_parsed_trimmed_and_blank_ignored():
+    assert Settings.from_env({}).cors_allowed_origins == ()
+    s = Settings.from_env({"CORS_ALLOWED_ORIGINS": " https://a , ,https://b "})
+    assert s.cors_allowed_origins == ("https://a", "https://b")
+
+
+def test_log_level_and_session_secret():
+    s = Settings.from_env({"LOG_LEVEL": "DEBUG", "SESSION_SECRET": "x"})
+    assert (s.log_level, s.session_secret) == ("DEBUG", "x")
+    assert (Settings.from_env({}).log_level, Settings.from_env({}).session_secret) == ("INFO", "")
+
+
+def test_oauth_settings_defaults_and_trailing_slash():
+    d = Settings.from_env({})
+    assert (d.oauth2_url, d.oauth2_internal_url, d.oauth2_client_id) == ("http://localhost:8080",) * 2 + ("transcriberapp",)
+    assert (d.oauth2_token_endpoint, d.oauth2_userinfo_endpoint) == ("/oauth2/token", "/userinfo")
+    assert d.oauth2_redirect_uri == "http://localhost:8002/oauth/callback"
+    s = Settings.from_env({"PUBLIC_OAUTH2_URL": "https://sso/", "OAUTH2_URL": "http://sso:8080/", "OAUTH2_CLIENT_SECRET": "s"})
+    assert (s.oauth2_url, s.oauth2_internal_url, s.oauth2_client_secret) == ("https://sso", "http://sso:8080", "s")
+
+
+def test_no_module_outside_settings_reads_the_environment():
+    import ast
+    from pathlib import Path
+    src = Path(__file__).resolve().parents[1] / "src"
+    offenders = []
+    for f in src.rglob("*.py"):
+        if f.name == "settings.py":
+            continue
+        for node in ast.walk(ast.parse(f.read_text())):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "os" \
+                    and node.attr in {"getenv", "environ"}:
+                offenders.append(str(f.relative_to(src)))
+    assert offenders == []

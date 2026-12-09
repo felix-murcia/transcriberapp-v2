@@ -5,8 +5,9 @@ to a local SQLite file). Every consumer must obtain its engine and sessions
 from here instead of creating its own.
 """
 
-import os
 import threading
+
+from backend.src.infrastructure.settings import Settings
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
@@ -19,7 +20,7 @@ _lock = threading.Lock()
 
 
 def get_database_url() -> str:
-    return os.getenv("POSTGRES_URL") or os.getenv("DATABASE_URL") or DEFAULT_DATABASE_URL
+    return Settings.from_env().database_url
 
 
 def get_engine() -> Engine:
