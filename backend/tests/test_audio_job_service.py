@@ -2,6 +2,7 @@
 import pytest
 
 from backend.src.application.audio_jobs import AudioJobService
+from backend.src.domain.entities import ProcessingResult
 
 
 class FakeHistory:
@@ -36,7 +37,7 @@ class FakeLibrary:
 
 class FakeProcessor:
     def __init__(self, result=None, raises=None):
-        self.result = result or {"status": True, "transcription": "T", "summary": "S"}
+        self.result = result or ProcessingResult("j1", "a", "resumen", "T", "S", success=True)
         self.raises, self.calls = raises, []
 
     def execute(self, **kw):
@@ -79,7 +80,7 @@ def test_no_email_means_no_notification():
 
 
 def test_error_result_marks_failed_without_notifying_but_still_frees_the_audio():
-    svc, history, library, _, notifier = build(processor=FakeProcessor({"status": "error", "error": "boom"}))
+    svc, history, library, _, notifier = build(processor=FakeProcessor(ProcessingResult("j1", "a", "resumen", success=False, error="boom", error_type="processing_error")))
     svc.run("ana", "j1", "reunion", "resumen", "ana@x.com")
     assert history.events[-1] == ("fail", "j1", "boom")
     assert notifier.sent == [] and library.deleted == ["/audios/a.mp3"]
@@ -134,19 +135,19 @@ def test_immediate_saves_processes_and_notifies_on_success():
     result = svc.run("Talk.MP3", b"data", "resumen", "a@x.com", "j1")
     assert library.saved == [("j1", ".mp3", b"data")]
     assert processor.calls[0]["audio_path"] == "/audios/j1.mp3"
-    assert result["success"] is True and result["transcription"] == "T"
+    assert result.success is True and result.transcription_text == "T"
     assert notifier.sent == [("a@x.com", "T", "S", "resumen", "j1")]
 
 
 def test_immediate_error_result_is_not_success_and_not_notified():
-    svc, _, _, notifier = immediate(processor=FakeProcessor({"status": "error", "error": "boom"}))
+    svc, _, _, notifier = immediate(processor=FakeProcessor(ProcessingResult("j1", "a", "resumen", success=False, error="boom", error_type="processing_error")))
     result = svc.run("a.mp3", b"d", "resumen", "a@x.com", "j1")
-    assert result["success"] is False and notifier.sent == []
+    assert result.success is False and notifier.sent == []
 
 
 def test_immediate_notification_failure_does_not_fail_the_request():
     svc, *_ = immediate(notifier=FakeNotifier(raises=True))
-    assert svc.run("a.mp3", b"d", "resumen", "a@x.com", "j1")["success"] is True
+    assert svc.run("a.mp3", b"d", "resumen", "a@x.com", "j1").success is True
 
 
 @pytest.mark.parametrize("filename", ["", None, "a.exe", "noext"])

@@ -6,8 +6,8 @@ Método: lectura estática del código. No se ejecutó la aplicación ni la suit
 
 ## Estado de las correcciones
 
-Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, A1, C3, límite de tamaño de subida (`MAX_UPLOAD_MB`/`MAX_CHUNK_MB`, 413), CSRF (comprobación de Origin/Referer en peticiones no seguras; reutiliza `CORS_ALLOWED_ORIGINS`), B1, B2, B3, B4, B5, B7, B8, M1, M5 y de A6 la parte de `print` del servicio de dominio.
-Pendientes: resto de A6, M7 (la parte del ORM en el runner queda resuelta con A1), B6 (el `config.py` con `FFMPEG_API_URL` ya se borró; queda documentar que ffmpeg se invoca en local).
+Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, A1, C3, límite de tamaño de subida (`MAX_UPLOAD_MB`/`MAX_CHUNK_MB`, 413), CSRF (comprobación de Origin/Referer en peticiones no seguras; reutiliza `CORS_ALLOWED_ORIGINS`), A6, B1, B2, B3, B4, B5, B7, B8, M1, M5.
+Pendientes: M7 (la parte del ORM en el runner queda resuelta con A1), B6 (el `config.py` con `FFMPEG_API_URL` ya se borró; queda documentar que ffmpeg se invoca en local).
 
 ## Resumen ejecutivo
 
@@ -77,7 +77,7 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 - Acción: pasar `save_files` como parámetro de `process_text` o como política inyectada.
 - `infrastructure/job_status/__init__.py:79-94`: singleton global con `global` y lectura de `os.getenv` en la factory.
 
-### A6. Los casos de uso devuelven `dict` y engullen excepciones
+### ✅ A6. Los casos de uso devuelven `dict` y engullen excepciones — RESUELTO (los casos de uso devuelven `ProcessingResult`; solo `AudioValidationError` se convierte en resultado fallido y el resto de errores se propaga: 500 JSON en el adaptador, `fail_job` en el job de fondo)
 - `ProcessAudioUseCase.execute` devuelve `{"status": True}` en éxito y `{"status": "error"}` en fallo: un campo con tipo mixto. El runner lo compensa con `result.get("status") == True or == "success"` (`runner/web.py:~188`), y `process_audio_job` usa `status == "error" or result.get("error")`.
 - `except Exception` captura todo, incluidos errores de programación, y los convierte en datos. Los clientes reciben HTTP 200 con `success: false` (`runner/web.py:~202`).
 - Acción: DTO de resultado tipado (`ProcessingResult` ya existe y se descarta) y excepciones de dominio traducidas a códigos HTTP en el adaptador.

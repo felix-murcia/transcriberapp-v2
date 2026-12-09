@@ -3,9 +3,23 @@ import logging
 from pathlib import Path
 from typing import Optional
 
+from backend.src.domain.entities import ProcessingResult
 from backend.src.domain.exceptions import InvalidRequestError, PayloadTooLargeError
 
 logger = logging.getLogger(__name__)
+
+
+def _notify(notifier, email, result, mode, job_id) -> None:
+    """Best-effort email: a notification failure never fails the job."""
+    if not email:
+        return
+    try:
+        notifier.send_result(
+            recipient=email, transcription=result.transcription_text or "",
+            summary=result.summary_output or "", mode=mode, job_id=job_id,
+        )
+    except Exception as exc:
+        logger.warning(f"[JOB {job_id}] Email no enviado: {exc}")
 
 
 class AudioJobService:
@@ -13,7 +27,7 @@ class AudioJobService:
         """
         history:   TranscriptionHistoryPort (job lifecycle methods)
         library:   AudioLibraryPort (find / delete the uploaded audio)
-        processor: object with ``execute(audio_path, mode, email, job_id) -> dict`` (ProcessAudioUseCase)
+        processor: object with ``execute(audio_path, mode, email, job_id) -> ProcessingResult`` (ProcessAudioUseCase)
         notifier:  NotificationPort
         """
         self.history = history
@@ -29,14 +43,13 @@ class AudioJobService:
                 raise FileNotFoundError(f"Audio file not found: {name}")
 
             result = self.processor.execute(audio_path=audio_path, mode=mode, email=email, job_id=job_id)
-            failed = result.get("status") == "error" or bool(result.get("error"))
-            if failed:
-                self.history.fail_job(job_id, result.get("error", "Unknown error"))
+            if not result.success:
+                self.history.fail_job(job_id, result.error or "Unknown error")
             else:
                 self.history.finish_job(
-                    job_id, transcription_text=result.get("transcription"), summary_output=result.get("summary"),
+                    job_id, transcription_text=result.transcription_text, summary_output=result.summary_output,
                 )
-                self._notify(email, result, mode, job_id)
+                _notify(self.notifier, email, result, mode, job_id)
             self._free_audio(audio_path, job_id)
         except Exception as exc:
             logger.exception(f"[JOB {job_id}] Fallo procesando el audio")
@@ -44,17 +57,6 @@ class AudioJobService:
                 self.history.fail_job(job_id, str(exc))
             except Exception:
                 logger.exception(f"[JOB {job_id}] No se pudo marcar el job como fallido")
-
-    def _notify(self, email, result, mode, job_id) -> None:
-        if not email:
-            return
-        try:
-            self.notifier.send_result(
-                recipient=email, transcription=result.get("transcription", ""),
-                summary=result.get("summary", ""), mode=mode, job_id=job_id,
-            )
-        except Exception as exc:
-            logger.warning(f"[JOB {job_id}] Email no enviado: {exc}")
 
     def _free_audio(self, audio_path, job_id) -> None:
         try:
@@ -76,7 +78,7 @@ class ImmediateAudioService:
         self.notifier = notifier
         self.max_bytes = max_bytes
 
-    def run(self, filename, data: bytes, mode: str, email: Optional[str], job_id: str) -> dict:
+    def run(self, filename, data: bytes, mode: str, email: Optional[str], job_id: str) -> ProcessingResult:
         if not filename:
             raise InvalidRequestError("No file provided")
         extension = Path(filename).suffix.lower()
@@ -88,13 +90,6 @@ class ImmediateAudioService:
 
         path = self.library.save(job_id, extension, data)
         result = self.processor.execute(audio_path=path, mode=mode, email=email, job_id=job_id)
-        success = result.get("status") is True or result.get("status") == "success"
-        if success and email:
-            try:
-                self.notifier.send_result(
-                    recipient=email, transcription=result.get("transcription", ""),
-                    summary=result.get("summary", ""), mode=mode, job_id=job_id,
-                )
-            except Exception as exc:
-                logger.error(f"[EMAIL] No enviado: {exc}")
-        return {**result, "success": success}
+        if result.success and email:
+            _notify(self.notifier, email, result, mode, job_id)
+        return result
