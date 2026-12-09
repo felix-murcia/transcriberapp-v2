@@ -52,7 +52,8 @@ class LocalUploadStore(UploadStorePort):
         self.audio_dir.mkdir(parents=True, exist_ok=True)
         with (self.audio_dir / f"{name}.{extension}").open("wb") as out:
             for chunk in self._chunks(owner, upload_id):
-                out.write(chunk.read_bytes())
+                with chunk.open("rb") as src:
+                    shutil.copyfileobj(src, out, 1024 * 1024)
         self.discard(owner, upload_id)
 
     def discard(self, owner, upload_id):
