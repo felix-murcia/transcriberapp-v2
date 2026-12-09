@@ -14,26 +14,21 @@ from datetime import datetime
 from backend.src.web.auth.routes import router as auth_router
 from backend.src.web.auth.dependencies import require_user
 
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-
 from backend.src.application.use_cases import ProcessAudioUseCase, ProcessTextUseCase
 from backend.src.infrastructure.email.system_email_sender import send_transcription_email
 from backend.src.infrastructure.dependency_injection import (
     create_transcription_service,
     get_background_tasks_adapter,
 )
-from backend.src.infrastructure.persistence.models import Base, User, Transcription, TranscriptionMode, Conversation
+from backend.src.infrastructure.persistence import get_database_url, get_engine, get_session, init_db
 from backend.src.infrastructure.persistence.repositories import (
     UserRepository, TranscriptionRepository, TranscriptionModeRepository, ConversationRepository
 )
 
-# --- Database setup ---
-DATABASE_URL = os.getenv("POSTGRES_URL", "sqlite:///./local.db")
-_connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-engine = create_engine(DATABASE_URL, connect_args=_connect_args)
-SessionLocal = sessionmaker(bind=engine)
-Base.metadata.create_all(bind=engine)
+# --- Database setup (shared configuration: infrastructure.persistence) ---
+DATABASE_URL = get_database_url()
+engine = get_engine()
+init_db()
 
 # Migration: ensure legacy summaries column exists and populate transcription_modes from it
 import sqlalchemy as _sa
@@ -80,7 +75,7 @@ with engine.connect() as _conn:
 
 
 def get_db():
-    return SessionLocal()
+    return get_session()
 
 
 def get_or_create_user(db, user: dict) -> int:
