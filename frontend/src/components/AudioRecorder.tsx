@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 
-const CHUNK_SIZE = 1024 * 1024 * 2 // 2MB
+const CHUNK_SIZE = 1024 * 1024 * 5 // 5MB (server accepts up to MAX_CHUNK_MB, 8 by default)
 
 interface AudioRecorderProps {
   disabled?: boolean
@@ -78,7 +78,7 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
     setStatusText(`Subiendo (0/${totalChunks} partes)…`)
 
     try {
-      const MAX_CONCURRENCY = 3
+      const MAX_CONCURRENCY = 4
       const MAX_RETRIES = 3
       let completedChunks = 0
 

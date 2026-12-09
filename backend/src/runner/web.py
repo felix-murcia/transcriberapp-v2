@@ -6,6 +6,8 @@ from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException, B
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
+
+from starlette.concurrency import run_in_threadpool
 from uuid import uuid4
 
 from backend.src.web.auth.routes import router as auth_router
@@ -249,7 +251,7 @@ async def upload_complete(
     user: dict = Depends(require_user),
 ):
     """Assemble the chunks and start processing in background."""
-    done = get_upload_service().complete(owner_of(user), uploadId)
+    done = await run_in_threadpool(get_upload_service().complete, owner_of(user), uploadId)
     job_id = str(uuid4())
     background_tasks.add_task(
         process_audio_job, user=user, job_id=job_id, nombre=done.name, modo=done.mode, email=done.email,
