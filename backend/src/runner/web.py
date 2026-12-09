@@ -26,6 +26,7 @@ from backend.src.infrastructure.dependency_injection import (
     create_transcription_service,
     get_background_tasks_adapter,
 )
+from backend.src.infrastructure.ai.prompts import label_for
 from backend.src.infrastructure.ai.gemini_api import gemini_headers, gemini_url
 from backend.src.infrastructure.persistence.migrations import migrate_legacy_summaries
 from backend.src.infrastructure.persistence import get_database_url, get_engine, get_session, init_db
@@ -699,19 +700,6 @@ def get_conversation(job_id: str, user: dict = Depends(require_user)):
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("USE_MODEL", "gemini-2.5-flash-lite")
 
-_MODE_LABELS = {
-    "resumen": "Resumen general",
-    "tecnico": "Análisis técnico",
-    "ejecutivo": "Resumen ejecutivo",
-    "refinamiento": "Refinamiento",
-    "bullet": "Puntos clave (bullet points)",
-    "comparative": "Análisis comparativo",
-    "product_manager": "Perspectiva Product Manager",
-    "project_manager": "Perspectiva Project Manager",
-    "quality_assurance": "Perspectiva Quality Assurance",
-}
-
-
 def _build_system_instruction(transcription: str, summaries: dict) -> str:
     parts = [
         "Eres un asistente experto en análisis de contenido de audio.",
@@ -738,7 +726,7 @@ def _build_system_instruction(transcription: str, summaries: dict) -> str:
         parts += ["", "RESÚMENES GENERADOS:", "─" * 40]
         for mode, summary in summaries.items():
             if summary:
-                label = _MODE_LABELS.get(mode, mode.replace("_", " ").title())
+                label = label_for(mode)
                 parts += [f"\n## {label}:", summary]
 
     parts += ["", "═" * 60]
