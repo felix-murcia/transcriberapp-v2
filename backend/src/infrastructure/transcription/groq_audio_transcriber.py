@@ -25,11 +25,11 @@ MAX_GROQ_MB = 22  # stay under Groq's 25MB hard limit
 class GroqAudioTranscriber(AudioTranscriberPort):
     """Groq API-based audio transcriber with chunked support for large files."""
 
-    def __init__(self, api_key: str = None):
-        self.api_key = api_key or os.getenv("GROQ_API_KEY", "")
-        self.model = os.getenv("GROQ_TTS_MODEL", "whisper-large-v3")
+    def __init__(self, api_key: str = "", model: str = "whisper-large-v3", language: str = "es"):
+        self.api_key = api_key
+        self.model = model
         self.base_url = "https://api.groq.com/openai/v1/audio/transcriptions"
-        self.language = os.getenv("LANGUAGE", "es")
+        self.language = language
 
     # ── internal helpers ────────────────────────────────────────────────────
 
