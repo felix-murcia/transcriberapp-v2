@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-from backend.src.domain.exceptions import InvalidRequestError, UploadNotFoundError
+from backend.src.domain.exceptions import InvalidRequestError, PayloadTooLargeError, UploadNotFoundError
 
 ALLOWED_AUDIO_EXTENSIONS = ("mp3", "webm", "wav", "m4a", "ogg")
 VALID_MODES = ("resumen", "tecnico", "refinamiento", "ejecutivo", "bullet",
@@ -45,19 +45,33 @@ class CompletedUpload:
     email: Optional[str]
 
 
+MAX_CHUNKS = 1000
+DEFAULT_MAX_CHUNK_BYTES = 8 * 1024 * 1024
+DEFAULT_MAX_TOTAL_BYTES = 500 * 1024 * 1024
+
+
 class ChunkedUploadService:
-    def __init__(self, store):
+    def __init__(self, store, max_chunk_bytes=DEFAULT_MAX_CHUNK_BYTES, max_total_bytes=DEFAULT_MAX_TOTAL_BYTES):
         self.store = store
+        self.max_chunk_bytes = max_chunk_bytes
+        self.max_total_bytes = max_total_bytes
 
     def receive_chunk(self, owner, upload_id, index, total, data, name, mode, email, extension) -> int:
         validate_upload_id(upload_id)
         extension = normalize_extension(extension)
+        if not 0 < total <= MAX_CHUNKS or not 0 <= index < total:
+            raise InvalidRequestError("Numeración de chunks inválida")
+        if len(data) > self.max_chunk_bytes:
+            raise PayloadTooLargeError("Chunk demasiado grande")
         if index == 0:
             self.store.put_metadata(owner, upload_id, {
                 "extension": extension, "name": safe_audio_stem(name),
                 "mode": _one_line(mode), "email": _one_line(email),
             })
         self.store.put_chunk(owner, upload_id, index, data)
+        if self.store.stored_bytes(owner, upload_id) > self.max_total_bytes:
+            self.store.discard(owner, upload_id)
+            raise PayloadTooLargeError("El archivo supera el tamaño máximo permitido")
         return len(data)
 
     def complete(self, owner, upload_id) -> CompletedUpload:

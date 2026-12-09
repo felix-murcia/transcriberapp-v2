@@ -49,3 +49,7 @@ class AuthorizationError(DomainError):
 
 class UploadNotFoundError(DomainError):
     """The chunked upload does not exist (or belongs to someone else)."""
+
+
+class PayloadTooLargeError(DomainError):
+    """An upload (or one of its chunks) exceeds the allowed size."""

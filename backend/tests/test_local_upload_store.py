@@ -34,3 +34,10 @@ def test_discard_removes_everything(tmp_path):
     s.put_chunk("ana", "u1", 0, b"x")
     s.discard("ana", "u1")
     assert not s.exists("ana", "u1")
+
+
+def test_stored_bytes_sums_chunk_sizes(tmp_path):
+    s = store(tmp_path)
+    s.put_chunk("ana", "u1", 0, b"abc")
+    s.put_chunk("ana", "u1", 1, b"de")
+    assert s.stored_bytes("ana", "u1") == 5
