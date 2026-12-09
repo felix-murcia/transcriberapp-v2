@@ -83,14 +83,15 @@ def get_db():
     return SessionLocal()
 
 
-def get_or_create_anon_user(db) -> int:
-    """Return user_id for the anonymous local user, creating it if needed."""
+def get_or_create_user(db, user: dict) -> int:
+    """Return the local user_id for the authenticated user, creating it if needed."""
+    email = user.get("email") or f"{user.get('sub')}@oauth"
     repo = UserRepository(db)
-    user = repo.get_by_email("anonymous@local")
-    if not user:
-        user = repo.create(email="anonymous@local", hashed_password="")
+    local = repo.get_by_email(email)
+    if not local:
+        local = repo.create(email=email, hashed_password="")
         db.commit()
-    return user.id
+    return local.id
 
 # Create FastAPI app
 app = FastAPI(
@@ -337,6 +338,7 @@ async def upload_chunk(
 async def upload_complete(
     background_tasks: BackgroundTasks,
     uploadId: str = Form(...),
+    user: dict = Depends(require_user),
 ):
     """
     Complete a chunked upload by assembling all chunks.
@@ -402,6 +404,7 @@ async def upload_complete(
     job_id = str(uuid4())
     background_tasks.add_task(
         process_audio_job,
+        user=user,
         job_id=job_id,
         nombre=safe_name,
         modo=modo,
@@ -442,12 +445,12 @@ async def upload_cancel(uploadId: str = Form(...)):
 
 
 @_api.get("/api/status/{job_id}")
-def get_status(job_id: str):
+def get_status(job_id: str, user: dict = Depends(require_user)):
     """Get the status of a processing job from the database."""
     db = get_db()
     try:
         repo = TranscriptionRepository(db)
-        tr = repo.get_by_job_id(job_id)
+        tr = repo.get_by_job_id_for_user(job_id, get_or_create_user(db, user))
         if not tr:
             return {"job_id": job_id, "status": "processing"}
         return {
@@ -462,11 +465,11 @@ def get_status(job_id: str):
         db.close()
 
 
-def process_audio_job(job_id: str, nombre: str, modo: str, email: str = None):
+def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: str = None):
     """Process audio job in background and persist result to DB."""
     db = get_db()
     try:
-        user_id = get_or_create_anon_user(db)
+        user_id = get_or_create_user(db, user)
         tr_repo = TranscriptionRepository(db)
 
         # Register job as pending
@@ -545,7 +548,7 @@ def process_audio_job(job_id: str, nombre: str, modo: str, email: str = None):
 # =============================================================================
 
 @_api.post("/api/transcriptions")
-def save_transcription(payload: dict):
+def save_transcription(payload: dict, user: dict = Depends(require_user)):
     """Persist a completed transcription to the database.
 
     All processings under the same audio_filename are grouped into one Transcription record.
@@ -553,7 +556,7 @@ def save_transcription(payload: dict):
     """
     db = get_db()
     try:
-        user_id = get_or_create_anon_user(db)
+        user_id = get_or_create_user(db, user)
         tr_repo = TranscriptionRepository(db)
         mode_repo = TranscriptionModeRepository(db)
 
@@ -564,6 +567,8 @@ def save_transcription(payload: dict):
         email = payload.get("email")
 
         existing_by_job = tr_repo.get_by_job_id(payload.get("job_id")) if payload.get("job_id") else None
+        if existing_by_job and existing_by_job.user_id != user_id:
+            raise HTTPException(status_code=404, detail="Not found")
         existing = existing_by_job or tr_repo.get_by_filename_and_user(audio_filename, user_id)
 
         if existing:
@@ -593,11 +598,11 @@ def save_transcription(payload: dict):
 
 
 @_api.get("/api/transcriptions")
-def list_transcriptions():
-    """List all transcriptions for the anonymous user."""
+def list_transcriptions(user: dict = Depends(require_user)):
+    """List the authenticated user's transcriptions."""
     db = get_db()
     try:
-        user_id = get_or_create_anon_user(db)
+        user_id = get_or_create_user(db, user)
         tr_repo = TranscriptionRepository(db)
         mode_repo = TranscriptionModeRepository(db)
         items = tr_repo.list_by_user(user_id, limit=50)
@@ -620,13 +625,13 @@ def list_transcriptions():
 
 
 @_api.get("/api/transcriptions/{job_id}")
-def get_transcription(job_id: str):
+def get_transcription(job_id: str, user: dict = Depends(require_user)):
     """Get a single transcription with full content."""
     db = get_db()
     try:
         tr_repo = TranscriptionRepository(db)
         mode_repo = TranscriptionModeRepository(db)
-        tr = tr_repo.get_by_job_id(job_id)
+        tr = tr_repo.get_by_job_id_for_user(job_id, get_or_create_user(db, user))
         if not tr:
             raise HTTPException(status_code=404, detail="Not found")
         s_dict = mode_repo.summaries_dict(tr.id)
@@ -648,7 +653,7 @@ def get_transcription(job_id: str):
 
 
 @_api.patch("/api/transcriptions/{job_id}")
-def rename_transcription(job_id: str, payload: dict):
+def rename_transcription(job_id: str, payload: dict, user: dict = Depends(require_user)):
     """Rename a transcription (audio_filename)."""
     new_name = (payload.get("audio_filename") or "").strip()
     if not new_name:
@@ -656,7 +661,7 @@ def rename_transcription(job_id: str, payload: dict):
     db = get_db()
     try:
         repo = TranscriptionRepository(db)
-        tr = repo.get_by_job_id(job_id)
+        tr = repo.get_by_job_id_for_user(job_id, get_or_create_user(db, user))
         if not tr:
             raise HTTPException(status_code=404, detail="Not found")
         tr.audio_filename = new_name
@@ -667,12 +672,12 @@ def rename_transcription(job_id: str, payload: dict):
 
 
 @_api.delete("/api/transcriptions/{job_id}")
-def delete_transcription(job_id: str):
+def delete_transcription(job_id: str, user: dict = Depends(require_user)):
     """Delete a transcription."""
     db = get_db()
     try:
         repo = TranscriptionRepository(db)
-        tr = repo.get_by_job_id(job_id)
+        tr = repo.get_by_job_id_for_user(job_id, get_or_create_user(db, user))
         if not tr:
             raise HTTPException(status_code=404, detail="Not found")
         repo.delete(job_id)
@@ -687,12 +692,12 @@ def delete_transcription(job_id: str):
 # =============================================================================
 
 @_api.post("/api/conversations")
-def add_conversation_message(payload: dict):
+def add_conversation_message(payload: dict, user: dict = Depends(require_user)):
     """Add a message to a transcription's conversation."""
     db = get_db()
     try:
         tr_repo = TranscriptionRepository(db)
-        tr = tr_repo.get_by_job_id(payload["job_id"])
+        tr = tr_repo.get_by_job_id_for_user(payload["job_id"], get_or_create_user(db, user))
         if not tr:
             raise HTTPException(status_code=404, detail="Transcription not found")
 
@@ -709,12 +714,12 @@ def add_conversation_message(payload: dict):
 
 
 @_api.get("/api/conversations/{job_id}")
-def get_conversation(job_id: str):
+def get_conversation(job_id: str, user: dict = Depends(require_user)):
     """Get all messages for a transcription's conversation."""
     db = get_db()
     try:
         tr_repo = TranscriptionRepository(db)
-        tr = tr_repo.get_by_job_id(job_id)
+        tr = tr_repo.get_by_job_id_for_user(job_id, get_or_create_user(db, user))
         if not tr:
             raise HTTPException(status_code=404, detail="Transcription not found")
 
