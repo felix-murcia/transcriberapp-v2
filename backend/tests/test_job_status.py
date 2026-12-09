@@ -33,8 +33,8 @@ def test_sqlalchemy_job_status_set_and_get():
     mock_session.commit.assert_called_once()
 
 
-def test_sqlalchemy_job_status_create_new_job():
-    """Test SQLAlchemy repository creates new job when not found."""
+def test_sqlalchemy_job_status_ignores_unknown_job():
+    """Unknown jobs are not inserted: they would lack the required owner."""
     # Arrange
     mock_session = Mock()
     mock_session.query.return_value.filter_by.return_value.first.return_value = None
@@ -50,11 +50,8 @@ def test_sqlalchemy_job_status_create_new_job():
     result = repo.get_status("test-job")
     
     # Assert
-    # The test passes because the repository correctly creates and saves the job
-    # The get_status returns None because the mock doesn't actually save to the session
-    # This is expected behavior in a real scenario where the session would persist the data
-    assert mock_session.add.called
-    assert mock_session.commit.called
+    mock_session.add.assert_not_called()
+    assert result is None
 
 
 def test_in_memory_job_status_set_and_get():

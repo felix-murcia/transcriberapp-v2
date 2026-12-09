@@ -1,35 +1,44 @@
-"""Persistence package – provides SQLAlchemy engine and session handling.
+"""Persistence package – single source of truth for the database connection.
 
-The project uses a classic synchronous SQLAlchemy session (compatible with the
-existing synchronous FastAPI routes). For async usage the module could be
-extended with ``AsyncSession``.
+The URL comes from ``POSTGRES_URL`` (falling back to ``DATABASE_URL`` and then
+to a local SQLite file). Every consumer must obtain its engine and sessions
+from here instead of creating its own.
 """
 
-from pathlib import Path
+import os
+import threading
+
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
 
-# La URL de la base de datos se leerá de la variable de entorno DATABASE_URL.
-# Si no está definida, se usa una base SQLite local para desarrollo.
-DATABASE_URL = Path(__file__).parent.parent.parent.parent / "dev.db"
+DEFAULT_DATABASE_URL = "sqlite:///./local.db"
 
-engine = create_engine(
-    f"sqlite:///{DATABASE_URL}",
-    connect_args={"check_same_thread": False},
-    echo=False,
-)
+_engines: dict[str, Engine] = {}
+_lock = threading.Lock()
 
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, class_=Session)
+
+def get_database_url() -> str:
+    return os.getenv("POSTGRES_URL") or os.getenv("DATABASE_URL") or DEFAULT_DATABASE_URL
+
+
+def get_engine() -> Engine:
+    """Return the engine for the current URL (one per URL, created lazily)."""
+    url = get_database_url()
+    with _lock:
+        if url not in _engines:
+            connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
+            _engines[url] = create_engine(url, connect_args=connect_args, echo=False)
+        return _engines[url]
+
 
 def get_session() -> Session:
-    """Factory used by FastAPI dependencies to obtain a DB session.
+    """Create a new session bound to the current engine."""
+    return sessionmaker(bind=get_engine())()
 
-    Usage example::
 
-        from fastapi import Depends
-        from src.infrastructure.persistence import get_session
+def init_db() -> None:
+    """Create all tables if they do not exist."""
+    from backend.src.infrastructure.persistence.models import Base
 
-        def some_endpoint(db: Session = Depends(get_session)):
-            ...
-    """
-    return SessionLocal()
+    Base.metadata.create_all(bind=get_engine())

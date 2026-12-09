@@ -16,25 +16,28 @@ class SQLAlchemyJobStatusRepository(JobStatusRepositoryPort):
     def __init__(self, session: Session = None):
         self.session = session or get_session()
 
+    # status key -> Transcription column
+    _FIELDS = {
+        "status": "status",
+        "transcription": "transcription_text",
+        "summary": "summary_output",
+        "error": "error_message",
+    }
+
     def set_status(self, job_id: str, status: Dict[str, Any]) -> None:
-        """Set the status for a job."""
+        """Update the provided fields of an existing job.
+
+        Jobs are created (with their owner) by the application when the work is
+        registered, so an unknown job is ignored rather than inserted as an
+        invalid, owner-less row. Fields absent from ``status`` are left untouched.
+        """
         transcription = self.session.query(Transcription).filter_by(job_id=job_id).first()
-        if transcription:
-            transcription.status = status.get("status", transcription.status)
-            transcription.transcription_text = status.get("transcription")
-            transcription.summary_output = status.get("summary")
-            transcription.error_message = status.get("error")
-            self.session.commit()
-        else:
-            transcription = Transcription(
-                job_id=job_id,
-                status=status.get("status", "pending"),
-                transcription_text=status.get("transcription"),
-                summary_output=status.get("summary"),
-                error_message=status.get("error"),
-            )
-            self.session.add(transcription)
-            self.session.commit()
+        if not transcription:
+            return
+        for key, column in self._FIELDS.items():
+            if key in status:
+                setattr(transcription, column, status[key])
+        self.session.commit()
 
     def get_status(self, job_id: str) -> Optional[Dict[str, Any]]:
         """Get the status for a job."""
