@@ -18,7 +18,9 @@ def create_transcription_service(settings: Settings = None):
     # Create all port implementations
     file_reader = LocalAudioFileReader()
     validator = FFmpegAudioValidator()
-    transcriber = GroqAudioTranscriber(settings.groq_api_key, settings.groq_model, settings.language)
+    transcriber = GroqAudioTranscriber(
+        settings.groq_api_key, settings.groq_model, settings.language, settings.groq_transcription_url
+    )
     summarizer = providers.create_summarizer(settings)
     formatter = LocalOutputFormatter(settings.app_base_dir)
     job_repo = get_job_status_repository()  # Uses appropriate implementation based on environment

@@ -103,3 +103,28 @@ def test_no_module_outside_settings_reads_the_environment():
                     and node.attr in {"getenv", "environ"}:
                 offenders.append(str(f.relative_to(src)))
     assert offenders == []
+
+
+# --- URL de transcripción de Groq (GROQ_API_URL_TTS) ---
+GROQ_DEFAULT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+
+
+def test_groq_transcription_url_defaults_and_ignores_blank_values():
+    assert Settings.from_env({}).groq_transcription_url == GROQ_DEFAULT_URL
+    assert Settings.from_env({"GROQ_API_URL_TTS": ""}).groq_transcription_url == GROQ_DEFAULT_URL
+
+
+def test_groq_transcription_url_is_read_from_groq_api_url_tts():
+    assert Settings.from_env({"GROQ_API_URL_TTS": "https://g.test/audio/transcriptions"}).groq_transcription_url == "https://g.test/audio/transcriptions"
+
+
+def test_groq_chat_url_and_timeout_do_not_affect_transcription():
+    """GROQ_API_URL is the chat endpoint and GROQ_TIMEOUT is for LLM calls: large audios need the long timeout."""
+    s = Settings.from_env({"GROQ_API_URL": "https://g.test/chat/completions", "GROQ_TIMEOUT": "45"})
+    assert s.groq_transcription_url == GROQ_DEFAULT_URL
+
+
+def test_transcriber_is_built_with_the_configured_url():
+    from backend.src.infrastructure.dependency_injection import create_transcription_service
+    s = Settings.from_env({"GROQ_API_URL_TTS": "https://g.test/audio/transcriptions", "GROQ_API_KEY": "q"})
+    assert create_transcription_service(s).transcriber.base_url == "https://g.test/audio/transcriptions"
