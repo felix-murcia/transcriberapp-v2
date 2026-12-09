@@ -16,7 +16,7 @@ from backend.src.web.schemas import (
 from backend.src.application.uploads import ChunkedUploadService
 from backend.src.infrastructure.storage.upload_store import LocalUploadStore
 
-from backend.src.application.audio_jobs import AudioJobService, ImmediateAudioService
+from backend.src.application.audio_jobs import AudioJobService, AudioIntakeService
 from backend.src.infrastructure.settings import Settings
 from backend.src.web.csrf import csrf_origin_middleware
 from backend.src.application.chat import ChatService
@@ -64,11 +64,8 @@ def get_settings() -> Settings:
     return Settings.from_env()
 
 
-def get_immediate_service() -> ImmediateAudioService:
-    return ImmediateAudioService(
-        LocalAudioLibrary("audios"), ProcessAudioUseCase(get_transcription_service()), SystemEmailNotifier(),
-        max_bytes=get_settings().max_upload_bytes,
-    )
+def get_intake_service() -> AudioIntakeService:
+    return AudioIntakeService(LocalAudioLibrary("audios"), max_bytes=get_settings().max_upload_bytes)
 
 
 def get_upload_service() -> ChunkedUploadService:
@@ -146,31 +143,21 @@ async def health_check():
 
 @_api.post("/api/process-audio")
 async def process_audio(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     mode: str = Form(...),
     email: str = Form(default=None),
+    user: dict = Depends(require_user),
 ):
-    """Process a single audio file synchronously (transcription + summary)."""
+    """Accept one audio and start processing in background; the client polls /api/status/{job_id}."""
     job_id = str(uuid4())
-    try:
-        data = await file.read(get_settings().max_upload_bytes + 1)
-        result = get_immediate_service().run(file.filename, data, mode, email, job_id)
-        return JSONResponse(
-            status_code=200,
-            content={
-                "success": result.success,
-                "job_id": result.job_id,
-                "transcription": result.transcription_text,
-                "summary": result.summary_output,
-                "mode": result.mode,
-                "error": result.error,
-                "error_type": result.error_type,
-            },
-        )
-    except (InvalidRequestError, PayloadTooLargeError):
-        raise
-    except Exception as e:
-        return JSONResponse(status_code=500, content={"success": False, "job_id": job_id, "error": str(e)})
+    data = await file.read(get_settings().max_upload_bytes + 1)
+    get_intake_service().receive(file.filename, data, job_id)
+    background_tasks.add_task(
+        process_audio_job, user=user, job_id=job_id, nombre=Path(file.filename).stem, modo=mode, email=email,
+        audio_key=job_id,
+    )
+    return {"success": True, "status": "processing", "job_id": job_id}
 
 
 @_api.post("/api/process-text")
@@ -293,9 +280,9 @@ def get_status(job_id: str, user: dict = Depends(require_user)):
     }
 
 
-def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: str = None):
+def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: str = None, audio_key: str = None):
     """Background task: delegate to the audio job use case."""
-    get_audio_job_service().run(owner_of(user), job_id, nombre, modo, email)
+    get_audio_job_service().run(owner_of(user), job_id, nombre, modo, email, audio_key=audio_key)
 
 
 # =============================================================================

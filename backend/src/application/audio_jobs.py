@@ -3,7 +3,6 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from backend.src.domain.entities import ProcessingResult
 from backend.src.domain.exceptions import InvalidRequestError, PayloadTooLargeError
 
 logger = logging.getLogger(__name__)
@@ -35,10 +34,13 @@ class AudioJobService:
         self.processor = processor
         self.notifier = notifier
 
-    def run(self, owner: str, job_id: str, name: str, mode: str, email: Optional[str]) -> None:
+    def run(
+        self, owner: str, job_id: str, name: str, mode: str, email: Optional[str], audio_key: Optional[str] = None,
+    ) -> None:
+        """``name`` is the display name; ``audio_key`` (default: ``name``) locates the stored audio."""
         self.history.start_job(owner, job_id=job_id, audio_filename=name, mode=mode, email=email)
         try:
-            audio_path = self.library.find(name)
+            audio_path = self.library.find(audio_key or name)
             if not audio_path:
                 raise FileNotFoundError(f"Audio file not found: {name}")
 
@@ -69,27 +71,20 @@ class AudioJobService:
 SUPPORTED_EXTENSIONS = (".mp3", ".webm", ".wav", ".m4a", ".ogg")
 
 
-class ImmediateAudioService:
-    """Process one uploaded audio synchronously (single request, no chunking)."""
+class AudioIntakeService:
+    """Accept one uploaded audio in a single request; processing continues as a background job."""
 
-    def __init__(self, library, processor, notifier, max_bytes=500 * 1024 * 1024):
+    def __init__(self, library, max_bytes=500 * 1024 * 1024):
         self.library = library
-        self.processor = processor
-        self.notifier = notifier
         self.max_bytes = max_bytes
 
-    def run(self, filename, data: bytes, mode: str, email: Optional[str], job_id: str) -> ProcessingResult:
+    def receive(self, filename, data: bytes, job_id: str) -> None:
+        """Validate the upload and store it under ``job_id`` so the job can find it."""
         if not filename:
             raise InvalidRequestError("No file provided")
         extension = Path(filename).suffix.lower()
         if extension not in SUPPORTED_EXTENSIONS:
             raise InvalidRequestError(f"Unsupported audio format: {extension}")
-
         if len(data) > self.max_bytes:
             raise PayloadTooLargeError("El archivo supera el tamaño máximo permitido")
-
-        path = self.library.save(job_id, extension, data)
-        result = self.processor.execute(audio_path=path, mode=mode, email=email, job_id=job_id)
-        if result.success and email:
-            _notify(self.notifier, email, result, mode, job_id)
-        return result
+        self.library.save(job_id, extension, data)

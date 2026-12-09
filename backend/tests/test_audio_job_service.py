@@ -109,9 +109,9 @@ def test_failure_while_marking_failed_is_swallowed():
     svc.run("ana", "j1", "reunion", "resumen", None)  # must not raise
 
 
-# --- synchronous processing of a single upload (POST /api/process-audio) ---
-from backend.src.application.audio_jobs import ImmediateAudioService
-from backend.src.domain.exceptions import InvalidRequestError
+# --- single-request intake (POST /api/process-audio): save now, process in background ---
+from backend.src.application.audio_jobs import AudioIntakeService
+from backend.src.domain.exceptions import InvalidRequestError, PayloadTooLargeError
 
 
 class SavingLibrary(FakeLibrary):
@@ -124,44 +124,34 @@ class SavingLibrary(FakeLibrary):
         return f"/audios/{name}{extension}"
 
 
-def immediate(processor=None, notifier=None):
+def test_intake_saves_the_audio_under_the_job_id():
     library = SavingLibrary()
-    processor, notifier = processor or FakeProcessor(), notifier or FakeNotifier()
-    return ImmediateAudioService(library, processor, notifier), library, processor, notifier
-
-
-def test_immediate_saves_processes_and_notifies_on_success():
-    svc, library, processor, notifier = immediate()
-    result = svc.run("Talk.MP3", b"data", "resumen", "a@x.com", "j1")
+    AudioIntakeService(library).receive("Talk.MP3", b"data", "j1")
     assert library.saved == [("j1", ".mp3", b"data")]
-    assert processor.calls[0]["audio_path"] == "/audios/j1.mp3"
-    assert result.success is True and result.transcription_text == "T"
-    assert notifier.sent == [("a@x.com", "T", "S", "resumen", "j1")]
-
-
-def test_immediate_error_result_is_not_success_and_not_notified():
-    svc, _, _, notifier = immediate(processor=FakeProcessor(ProcessingResult("j1", "a", "resumen", success=False, error="boom", error_type="processing_error")))
-    result = svc.run("a.mp3", b"d", "resumen", "a@x.com", "j1")
-    assert result.success is False and notifier.sent == []
-
-
-def test_immediate_notification_failure_does_not_fail_the_request():
-    svc, *_ = immediate(notifier=FakeNotifier(raises=True))
-    assert svc.run("a.mp3", b"d", "resumen", "a@x.com", "j1").success is True
 
 
 @pytest.mark.parametrize("filename", ["", None, "a.exe", "noext"])
-def test_immediate_rejects_missing_or_unsupported_files(filename):
-    svc, library, *_ = immediate()
-    with pytest.raises(InvalidRequestError):
-        svc.run(filename, b"d", "resumen", None, "j1")
-    assert library.saved == []
-
-
-def test_immediate_rejects_oversized_audio_before_saving():
-    from backend.src.domain.exceptions import PayloadTooLargeError
+def test_intake_rejects_missing_or_unsupported_files(filename):
     library = SavingLibrary()
-    svc = ImmediateAudioService(library, FakeProcessor(), FakeNotifier(), max_bytes=5)
-    with pytest.raises(PayloadTooLargeError):
-        svc.run("a.mp3", b"123456", "resumen", None, "j1")
+    with pytest.raises(InvalidRequestError):
+        AudioIntakeService(library).receive(filename, b"d", "j1")
     assert library.saved == []
+
+
+def test_intake_rejects_oversized_audio_before_saving():
+    library = SavingLibrary()
+    with pytest.raises(PayloadTooLargeError):
+        AudioIntakeService(library, max_bytes=5).receive("a.mp3", b"123456", "j1")
+    assert library.saved == []
+
+
+def test_job_can_locate_the_audio_by_a_key_other_than_its_display_name():
+    class KeyedLibrary(FakeLibrary):
+        def find(self, name):
+            self.looked_up = name
+            return self.path
+
+    library = KeyedLibrary()
+    svc = AudioJobService(FakeHistory(), library, FakeProcessor(), FakeNotifier())
+    svc.run("owner", "j1", "Reunión", "resumen", None, audio_key="j1")
+    assert library.looked_up == "j1"
