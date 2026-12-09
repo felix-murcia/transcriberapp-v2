@@ -162,6 +162,13 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
       }
     } catch (error: any) {
       // Staged chunks are kept: selecting the same file again resumes instead of starting over.
+      // Se libera el audio para reactivar «Cargar archivo» y poder reanudar.
+      setAudioUrl(prev => {
+        if (prev) URL.revokeObjectURL(prev)
+        return ''
+      })
+      setAudioBlob(null)
+      onAudioAvailable?.(false)
       setStatusText(`Error: ${error.message}. Vuelve a seleccionar el archivo para reanudar.`)
     } finally {
       setIsUploading(false)
@@ -219,7 +226,7 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
           type="button"
           className="btn btn-record"
           onClick={startRecording}
-          disabled={disabled || isRecording || isUploading}
+          disabled={disabled || isRecording || isUploading || !!audioBlob}
         >
           <Icon name="mic" />
           Grabar
@@ -237,7 +244,7 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
           type="button"
           className="btn btn-upload"
           onClick={() => fileInputRef.current?.click()}
-          disabled={disabled || isRecording || isUploading}
+          disabled={disabled || isRecording || isUploading || !!audioBlob}
         >
           <Icon name="upload" />
           Cargar archivo
