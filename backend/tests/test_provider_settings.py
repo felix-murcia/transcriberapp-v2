@@ -30,7 +30,7 @@ def test_provider_block_is_parsed_with_types():
 
     assert cfg == ProviderConfig(
         api_key="k", api_url="https://example.test/v1beta/openai/chat/completions", model="gemini-x",
-        temperature=0.7, top_p=0.5, response_format=None,
+        top_p=0.5, response_format=None,
     )
 
 
@@ -51,8 +51,8 @@ def test_legacy_use_model_is_no_longer_read():
 
 
 def test_a_non_numeric_value_names_the_offending_variable():
-    with pytest.raises(ValueError, match="GEMINI_TEMPERATURE"):
-        Settings.from_env({"GEMINI_TEMPERATURE": "templado"})
+    with pytest.raises(ValueError, match="GEMINI_TOP_P"):
+        Settings.from_env({"GEMINI_TOP_P": "alto"})
 
 
 def test_unknown_provider_has_an_empty_config():
@@ -66,7 +66,7 @@ def test_gemini_summarizer_honours_the_provider_block():
 
     call = post.call_args
     gen = json.loads(call.kwargs["data"])["generationConfig"]
-    assert (gen["maxOutputTokens"], gen["temperature"], gen["topP"]) == (8192, 0.7, 0.5)
+    assert (gen["maxOutputTokens"], gen["temperature"], gen["topP"]) == (8192, 0.3, 0.5)
     assert call.kwargs["timeout"] == 120
     assert call.args[0] == "https://generativelanguage.googleapis.com/v1beta/models/gemini-x:generateContent"
 
@@ -75,7 +75,7 @@ def test_gemini_chat_honours_the_provider_block():
     chat = providers.create_chat(Settings.from_env(GEMINI_ENV))
 
     assert isinstance(chat, GeminiChat)
-    assert (chat.model, chat.timeout, chat.max_tokens, chat.temperature) == ("gemini-x", 60, 4096, 0.7)
+    assert (chat.model, chat.timeout, chat.max_tokens, chat.temperature) == ("gemini-x", 60, 4096, 0.4)
 
 
 def test_defaults_apply_when_the_block_is_empty():
@@ -99,11 +99,13 @@ def test_an_openai_compatible_api_url_does_not_break_the_native_gemini_endpoint(
 
 @pytest.mark.parametrize("prefix", ["GEMINI", "GROQ", "OPENROUTER", "NVIDIA", "OPENCODE", "KILOCODE"])
 def test_timeouts_and_max_tokens_are_fixed_by_the_application_for_every_provider(prefix):
-    """Ni se usan ni un valor inválido puede romper el arranque."""
-    s = Settings.from_env({f"{prefix}_TIMEOUT": "no-es-un-número", f"{prefix}_MAX_TOKENS": "4096"})
+    """Ni se usan ni un valor inválido puede romper el arranque (tampoco la temperatura)."""
+    s = Settings.from_env({f"{prefix}_TIMEOUT": "no-es-un-número", f"{prefix}_MAX_TOKENS": "4096",
+                           f"{prefix}_TEMPERATURE": "templado"})
 
     assert not hasattr(s.provider(prefix.lower().replace("kilocode", "kilo")), "timeout")
     assert not hasattr(s.provider(prefix.lower().replace("kilocode", "kilo")), "max_tokens")
+    assert not hasattr(s.provider(prefix.lower().replace("kilocode", "kilo")), "temperature")
 
 
 def test_gemini_response_format_is_never_read():
