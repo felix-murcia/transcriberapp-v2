@@ -163,28 +163,15 @@ function MainAppContent() {
       if (email) fd.append('email', email)
 
       const res = await fetch('/api/process-audio', { method: 'POST', body: fd })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
 
-      if (data.success && (data.transcription || data.summary)) {
-        const resultMode = data.mode || modo
-        const summary = data.summary || ''
-        setResults(prev => {
-          const prevSummaries = prev?.summaries || {}
-          return {
-            transcription: data.transcription || prev?.transcription || '',
-            summaries: { ...prevSummaries, [resultMode]: summary },
-            mode: resultMode,
-            jobId: data.job_id,
-          }
-        })
-        setIsProcessing(false)
-        setStatusText('')
-        setActiveMode(resultMode)
-        setProcessedModes(prev => new Set(prev).add(resultMode))
-        saveToDb({ transcription: data.transcription || '', summaries: { [resultMode]: summary }, mode: resultMode, jobId: data.job_id }, data.job_id)
+      if (res.ok && data.job_id) {
+        // The server processes in background; the same polling used for chunked uploads follows the job.
+        setStatusText('Procesando en el servidor…')
+        pollJobStatus(data.job_id)
       } else {
         setIsProcessing(false)
-        setStatusText(`❌ Error: ${data.error || 'No se obtuvo resultado. Inténtalo de nuevo.'}`)
+        setStatusText(`❌ Error: ${data.error || data.detail || 'No se pudo enviar el audio. Inténtalo de nuevo.'}`)
       }
     } catch (err: any) {
       setIsProcessing(false)
