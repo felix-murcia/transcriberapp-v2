@@ -53,3 +53,29 @@ def test_retry_without_a_stored_transcription_is_400(env):
     failed_job(web, transcription=None)
     assert client.post("/api/retry-summary/j1").status_code == 400
     assert retries == []
+
+
+# --- POST /api/retry-audio/{job_id}: reprocess the audio that is still stored ---
+def test_retry_audio_restarts_the_job_and_schedules_reprocessing(env, monkeypatch):
+    client, web, _ = env
+    runs = []
+    monkeypatch.setattr(web, "retry_audio_job", lambda **kw: runs.append(kw))
+    failed_job(web, transcription=None)
+    web.LocalAudioLibrary("audios").save("charla", ".mp3", b"x")
+
+    response = client.post("/api/retry-audio/j1")
+
+    assert response.status_code == 200
+    assert response.json() == {"success": True, "status": "processing", "job_id": "j1"}
+    assert [r["job_id"] for r in runs] == ["j1"]
+
+
+def test_retry_audio_without_the_stored_audio_is_a_400_with_a_clear_message(env, monkeypatch):
+    client, web, _ = env
+    monkeypatch.setattr(web, "retry_audio_job", lambda **kw: None)
+    failed_job(web, transcription=None)
+
+    response = client.post("/api/retry-audio/j1")
+
+    assert response.status_code == 400
+    assert "audio" in response.json()["detail"]

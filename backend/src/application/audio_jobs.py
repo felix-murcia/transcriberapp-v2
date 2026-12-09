@@ -4,7 +4,7 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-from backend.src.domain.exceptions import InvalidRequestError, PayloadTooLargeError
+from backend.src.domain.exceptions import InvalidRequestError, JobNotFoundError, PayloadTooLargeError
 
 logger = logging.getLogger(__name__)
 
@@ -42,8 +42,28 @@ class AudioJobService:
     ) -> None:
         """``name`` is the display name; ``audio_key`` (default: ``name``) locates the stored audio."""
         self.history.start_job(owner, job_id=job_id, audio_filename=name, mode=mode, email=email)
+        self._process(job_id, name, mode, email, audio_key or name)
+
+    def retry_start(self, owner: str, job_id: str) -> None:
+        """Validate that a failed job still has its audio stored and mark it as processing again."""
+        record = self.history.get(owner, job_id)
+        if record is None:
+            raise JobNotFoundError(job_id)
+        if record.status != "failed":
+            raise InvalidRequestError("Solo se puede reintentar un trabajo fallido")
+        if not self.library.find(record.audio_filename):
+            raise InvalidRequestError("El audio ya no está en el servidor: vuelve a subirlo")
+        self.history.restart_job(job_id)
+
+    def retry_run(self, owner: str, job_id: str) -> None:
+        """Background step: process again the audio kept after a failure, under the same job."""
+        record = self.history.get(owner, job_id)
+        self._process(job_id, record.audio_filename, record.mode, None, record.audio_filename)
+
+    def _process(self, job_id: str, name: str, mode: str, email: Optional[str], audio_key: str) -> None:
+        """Never raises: any failure is stored on the job. The audio is freed only after a success."""
         try:
-            audio_path = self.library.find(audio_key or name)
+            audio_path = self.library.find(audio_key)
             if not audio_path:
                 raise FileNotFoundError(f"Audio file not found: {name}")
 
@@ -51,11 +71,11 @@ class AudioJobService:
                 result = self.processor.execute(audio_path=audio_path, mode=mode, email=email, job_id=job_id)
             if not result.success:
                 self.history.fail_job(job_id, result.error or "Unknown error")
-            else:
-                self.history.finish_job(
-                    job_id, transcription_text=result.transcription_text, summary_output=result.summary_output,
-                )
-                _notify(self.notifier, email, result, mode, job_id)
+                return
+            self.history.finish_job(
+                job_id, transcription_text=result.transcription_text, summary_output=result.summary_output,
+            )
+            _notify(self.notifier, email, result, mode, job_id)
             self._free_audio(audio_path, job_id)
         except Exception as exc:
             logger.exception(f"[JOB {job_id}] Fallo procesando el audio")

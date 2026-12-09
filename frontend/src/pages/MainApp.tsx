@@ -36,6 +36,8 @@ function MainAppContent() {
   const [activeMode, setActiveMode] = useState<string | null>(null)
   // failed job whose transcription is stored on the server: only the summary needs to be retried
   const [retryJobId, setRetryJobId] = useState<string | null>(null)
+  // 'summary': la transcripción ya está guardada; 'audio': hay que volver a procesar el audio guardado
+  const [retryKind, setRetryKind] = useState<'summary' | 'audio'>('summary')
   const pollingRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const isSessionActive = sessionName.length >= 5
@@ -73,7 +75,8 @@ function MainAppContent() {
         } else if (data.status === 'failed') {
           setIsProcessing(false)
           setStatusText(`Error: ${data.error || 'El procesamiento falló'}`)
-          setRetryJobId(data.transcription ? jobId : null)
+          setRetryJobId(jobId)
+          setRetryKind(data.transcription ? 'summary' : 'audio')
         } else {
           pollingRef.current = setTimeout(check, 3000)
         }
@@ -90,16 +93,20 @@ function MainAppContent() {
     const jobId = retryJobId
     setRetryJobId(null)
     setIsProcessing(true)
-    setStatusText('Reintentando el resumen con la transcripción guardada…')
+    setStatusText(
+      retryKind === 'summary'
+        ? 'Reintentando el resumen con la transcripción guardada…'
+        : 'Reintentando con el audio guardado en el servidor…',
+    )
     try {
-      const res = await fetch(`/api/retry-summary/${jobId}`, { method: 'POST' })
+      const res = await fetch(retryKind === 'summary' ? `/api/retry-summary/${jobId}` : `/api/retry-audio/${jobId}`, { method: 'POST' })
       const data = await res.json().catch(() => ({}))
       if (res.ok && data.job_id) {
         pollJobStatus(jobId)
       } else {
         setIsProcessing(false)
         setRetryJobId(jobId)
-        setStatusText(`Error: ${data.error || data.detail || 'No se pudo reintentar el resumen.'}`)
+        setStatusText(`Error: ${data.error || data.detail || 'No se pudo reintentar el trabajo.'}`)
       }
     } catch (err: any) {
       setIsProcessing(false)
@@ -265,10 +272,14 @@ function MainAppContent() {
             <button
               className="btn btn-primary"
               onClick={handleRetrySummary}
-              title="Vuelve a generar solo el resumen; la transcripción ya está guardada y no se repite"
+              title={
+                retryKind === 'summary'
+                  ? 'Vuelve a generar solo el resumen; la transcripción ya está guardada y no se repite'
+                  : 'Vuelve a procesar el audio que ya está en el servidor, sin subirlo de nuevo'
+              }
             >
               <Icon name="refresh" />
-              Reintentar resumen
+              {retryKind === 'summary' ? 'Reintentar resumen' : 'Reintentar con el audio guardado'}
             </button>
           )}
           <button
