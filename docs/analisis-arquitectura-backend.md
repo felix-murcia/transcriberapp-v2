@@ -6,8 +6,8 @@ Método: lectura estática del código. No se ejecutó la aplicación ni la suit
 
 ## Estado de las correcciones
 
-Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, A1, parte de C3, B1, B2, B3, B4, B5, B7, B8, partes de M1 y M5 (ver sus secciones) y de A6 la parte de `print` del servicio de dominio.
-Pendientes: resto de C3 (subida por chunks, `process-audio`), resto de A6, M1 y M5 (parcial), M7 (la parte del ORM en el runner queda resuelta con A1), B6 (el `config.py` con `FFMPEG_API_URL` ya se borró; queda documentar que ffmpeg se invoca en local), CSRF y límite de tamaño total de subida.
+Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, A1, C3, B1, B2, B3, B4, B5, B7, B8, partes de M1 y M5 (ver sus secciones) y de A6 la parte de `print` del servicio de dominio.
+Pendientes: resto de A6, M1 y M5 (parcial), M7 (la parte del ORM en el runner queda resuelta con A1), B6 (el `config.py` con `FFMPEG_API_URL` ya se borró; queda documentar que ffmpeg se invoca en local), CSRF y límite de tamaño total de subida.
 
 ## Resumen ejecutivo
 
@@ -38,7 +38,7 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 - `list_transcriptions`, `get_transcription`, `rename_transcription`, `delete_transcription` y las rutas de conversación (`runner/web.py:599-735`) no filtran por el usuario autenticado. Todo usuario logueado ve, modifica y borra los datos de los demás, y el `user_id` de la cookie no se usa.
 - Acción: propagar la identidad autenticada al caso de uso y filtrar siempre por propietario en el repositorio.
 
-### C3. Adaptador HTTP monolítico que absorbe el hexágono entero — PARCIAL (historial, conversaciones y jobs en background extraídos a casos de uso; chat tras `ChatPort`; quedan subida por chunks y `process-audio`)
+### ✅ C3. Adaptador HTTP monolítico que absorbe el hexágono entero — RESUELTO (historial, jobs, chat, subida por chunks y `process-audio` en casos de uso; el runner solo traduce HTTP, lo vigila `test_architecture.py`)
 - `runner/web.py` (856 líneas) concentra: configuración de BD (`:36-39`), migraciones de esquema en tiempo de import (`:43-83`), repositorios, validación, orquestación del flujo, envío de email (`:190-199`, `:520-527`), escritura de ficheros (`:174`, `:395`), borrado de audio y llamadas HTTP directas a Gemini (`:786-856`).
 - Solo `process-audio`/`process-text` pasan por casos de uso. Los 10 endpoints restantes saltan la capa de aplicación.
 - Efecto: la lógica de negocio no es testeable sin FastAPI y BD, y no es reutilizable por el CLI (`main.py`).

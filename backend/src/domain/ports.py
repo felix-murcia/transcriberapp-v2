@@ -174,6 +174,10 @@ class AudioLibraryPort(ABC):
         """Path of the uploaded audio called ``name`` (any supported extension), if any."""
 
     @abstractmethod
+    def save(self, name: str, extension: str, data: bytes) -> str:
+        """Store ``data`` as ``name``+``extension`` and return its path."""
+
+    @abstractmethod
     def delete(self, path: str) -> None: ...
 
 
@@ -183,3 +187,29 @@ class ChatPort(ABC):
     @abstractmethod
     def stream(self, message, transcription, summaries, history):
         """Async iterator of text chunks answering ``message``."""
+
+
+class UploadStorePort(ABC):
+    """Port to the staging area of chunked uploads, namespaced per owner (driven)."""
+
+    @abstractmethod
+    def put_chunk(self, owner: str, upload_id: str, index: int, data: bytes) -> None: ...
+
+    @abstractmethod
+    def put_metadata(self, owner: str, upload_id: str, meta: dict) -> None: ...
+
+    @abstractmethod
+    def exists(self, owner: str, upload_id: str) -> bool: ...
+
+    @abstractmethod
+    def get_metadata(self, owner: str, upload_id: str) -> Optional[dict]: ...
+
+    @abstractmethod
+    def chunk_count(self, owner: str, upload_id: str) -> int: ...
+
+    @abstractmethod
+    def assemble(self, owner: str, upload_id: str, name: str, extension: str) -> None:
+        """Join the chunks into the audio library as ``name.extension`` and drop the staging area."""
+
+    @abstractmethod
+    def discard(self, owner: str, upload_id: str) -> None: ...

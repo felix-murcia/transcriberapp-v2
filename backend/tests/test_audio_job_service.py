@@ -106,3 +106,52 @@ def test_notifier_and_delete_failures_do_not_fail_the_job():
 def test_failure_while_marking_failed_is_swallowed():
     svc, *_ = build(history=FakeHistory(fail_marking=True), processor=FakeProcessor(raises=RuntimeError("x")))
     svc.run("ana", "j1", "reunion", "resumen", None)  # must not raise
+
+
+# --- synchronous processing of a single upload (POST /api/process-audio) ---
+from backend.src.application.audio_jobs import ImmediateAudioService
+from backend.src.domain.exceptions import InvalidRequestError
+
+
+class SavingLibrary(FakeLibrary):
+    def __init__(self):
+        super().__init__()
+        self.saved = []
+
+    def save(self, name, extension, data):
+        self.saved.append((name, extension, data))
+        return f"/audios/{name}{extension}"
+
+
+def immediate(processor=None, notifier=None):
+    library = SavingLibrary()
+    processor, notifier = processor or FakeProcessor(), notifier or FakeNotifier()
+    return ImmediateAudioService(library, processor, notifier), library, processor, notifier
+
+
+def test_immediate_saves_processes_and_notifies_on_success():
+    svc, library, processor, notifier = immediate()
+    result = svc.run("Talk.MP3", b"data", "resumen", "a@x.com", "j1")
+    assert library.saved == [("j1", ".mp3", b"data")]
+    assert processor.calls[0]["audio_path"] == "/audios/j1.mp3"
+    assert result["success"] is True and result["transcription"] == "T"
+    assert notifier.sent == [("a@x.com", "T", "S", "resumen", "j1")]
+
+
+def test_immediate_error_result_is_not_success_and_not_notified():
+    svc, _, _, notifier = immediate(processor=FakeProcessor({"status": "error", "error": "boom"}))
+    result = svc.run("a.mp3", b"d", "resumen", "a@x.com", "j1")
+    assert result["success"] is False and notifier.sent == []
+
+
+def test_immediate_notification_failure_does_not_fail_the_request():
+    svc, *_ = immediate(notifier=FakeNotifier(raises=True))
+    assert svc.run("a.mp3", b"d", "resumen", "a@x.com", "j1")["success"] is True
+
+
+@pytest.mark.parametrize("filename", ["", None, "a.exe", "noext"])
+def test_immediate_rejects_missing_or_unsupported_files(filename):
+    svc, library, *_ = immediate()
+    with pytest.raises(InvalidRequestError):
+        svc.run(filename, b"d", "resumen", None, "j1")
+    assert library.saved == []

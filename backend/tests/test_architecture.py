@@ -37,3 +37,7 @@ def test_application_does_not_depend_on_adapters():
 def test_runner_does_not_touch_the_orm_or_repositories():
     forbidden = ["sqlalchemy", "backend.src.infrastructure.persistence.models", "backend.src.infrastructure.persistence.repositories"]
     assert violations([SRC / "runner" / "web.py"], forbidden) == []
+
+
+def test_runner_does_not_do_file_or_process_io_itself():
+    assert violations([SRC / "runner" / "web.py"], ["shutil", "subprocess", "httpx", "requests"]) == []

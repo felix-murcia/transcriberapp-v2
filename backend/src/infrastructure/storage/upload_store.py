@@ -1,0 +1,56 @@
+"""Local-disk staging area for chunked uploads."""
+import hashlib
+import shutil
+from pathlib import Path
+from typing import Optional
+
+from backend.src.domain.ports import UploadStorePort
+
+_META_FIELDS = ("extension", "name", "mode", "email")
+
+
+class LocalUploadStore(UploadStorePort):
+    def __init__(self, base_dir, audio_dir="audios"):
+        self.base_dir = Path(base_dir)
+        self.audio_dir = Path(audio_dir)
+
+    def _dir(self, owner: str, upload_id: str) -> Path:
+        # upload_id was validated by the use case; the owner hash keeps users apart.
+        return self.base_dir / hashlib.sha256(owner.encode()).hexdigest()[:16] / upload_id
+
+    def put_chunk(self, owner, upload_id, index, data):
+        d = self._dir(owner, upload_id)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"chunk_{index:06d}").write_bytes(data)
+
+    def put_metadata(self, owner, upload_id, meta):
+        d = self._dir(owner, upload_id)
+        d.mkdir(parents=True, exist_ok=True)
+        # One value per line: values are already single-line.
+        (d / "metadata.txt").write_text("\n".join(meta.get(k) or "" for k in _META_FIELDS))
+
+    def exists(self, owner, upload_id):
+        return self._dir(owner, upload_id).is_dir()
+
+    def get_metadata(self, owner, upload_id) -> Optional[dict]:
+        path = self._dir(owner, upload_id) / "metadata.txt"
+        if not path.exists():
+            return None
+        lines = path.read_text().split("\n")
+        return {k: (lines[i] if i < len(lines) else "") for i, k in enumerate(_META_FIELDS)}
+
+    def _chunks(self, owner, upload_id):
+        return sorted(self._dir(owner, upload_id).glob("chunk_*"), key=lambda p: int(p.stem.split("_")[1]))
+
+    def chunk_count(self, owner, upload_id):
+        return len(self._chunks(owner, upload_id))
+
+    def assemble(self, owner, upload_id, name, extension):
+        self.audio_dir.mkdir(parents=True, exist_ok=True)
+        with (self.audio_dir / f"{name}.{extension}").open("wb") as out:
+            for chunk in self._chunks(owner, upload_id):
+                out.write(chunk.read_bytes())
+        self.discard(owner, upload_id)
+
+    def discard(self, owner, upload_id):
+        shutil.rmtree(self._dir(owner, upload_id), ignore_errors=True)
