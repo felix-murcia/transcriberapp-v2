@@ -11,8 +11,8 @@ import time
 import shutil
 import tempfile
 import subprocess
-import mimetypes
 import requests
+from concurrent.futures import ThreadPoolExecutor
 
 from backend.src.domain.exceptions import TranscriptionError
 from backend.src.domain.ports import AudioTranscriberPort
@@ -20,6 +20,10 @@ from backend.src.domain.ports import AudioTranscriberPort
 logger = logging.getLogger(__name__)
 
 MAX_GROQ_MB = 22  # stay under Groq's 25MB hard limit
+# Whisper resamples to 16 kHz mono internally, so that is all we need to ship (~14 MB/hour at 32 kbps).
+SAMPLE_RATE = "16000"
+BITRATE = "32k"
+MAX_PARALLEL_CHUNKS = 3
 
 
 class GroqAudioTranscriber(AudioTranscriberPort):
@@ -34,7 +38,7 @@ class GroqAudioTranscriber(AudioTranscriberPort):
     # ── internal helpers ────────────────────────────────────────────────────
 
     def _to_mp3_chunks(self, audio_path: str) -> tuple[list[str], str]:
-        """Convert audio to mono 128kbps MP3 and split if > MAX_GROQ_MB.
+        """Convert audio to 16 kHz mono 32 kbps MP3 and split if > MAX_GROQ_MB.
 
         Returns (chunk_paths, temp_dir). Caller must delete temp_dir when done.
         """
@@ -43,7 +47,7 @@ class GroqAudioTranscriber(AudioTranscriberPort):
 
         subprocess.run(
             ["ffmpeg", "-y", "-i", audio_path,
-             "-vn", "-ar", "44100", "-ac", "1", "-b:a", "128k", full_mp3],
+             "-vn", "-ar", SAMPLE_RATE, "-ac", "1", "-b:a", BITRATE, full_mp3],
             capture_output=True, timeout=600, check=True
         )
 
@@ -119,10 +123,13 @@ class GroqAudioTranscriber(AudioTranscriberPort):
             chunks, tmp_dir = self._to_mp3_chunks(audio_path)
             logger.info(f"[GROQ] split into {len(chunks)} chunk(s)")
 
-            texts = []
-            for i, chunk in enumerate(chunks):
-                text = self._send_chunk(chunk, f"chunk_{i:03d}.mp3", "audio/mpeg")
-                texts.append(text)
+            def send(indexed):
+                i, chunk = indexed
+                return self._send_chunk(chunk, f"chunk_{i:03d}.mp3", "audio/mpeg")
+
+            # map() keeps the input order, so the joined text follows the audio timeline.
+            with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL_CHUNKS, len(chunks))) as pool:
+                texts = list(pool.map(send, enumerate(chunks)))
 
             full_text = "\n".join(t for t in texts if t)
             return full_text, {"model": self.model, "chunks": len(chunks)}
