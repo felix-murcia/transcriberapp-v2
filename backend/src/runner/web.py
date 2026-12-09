@@ -8,6 +8,7 @@ from pathlib import Path
 import os
 import shutil
 import json
+import httpx
 import requests
 from uuid import uuid4
 from datetime import datetime
@@ -356,10 +357,7 @@ async def upload_complete(
             outfile.write(chunk_file.read_bytes())
 
     # Cleanup
-    try:
-        shutil.rmtree(upload_dir)
-    except Exception:
-        pass
+    shutil.rmtree(upload_dir, ignore_errors=True)
 
     # Start processing
     job_id = str(uuid4())
@@ -498,7 +496,7 @@ def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: st
             tr_repo.update_status(job_id, "failed", error_message=str(e))
             db.commit()
         except Exception:
-            pass
+            logger.exception(f"[JOB {job_id}] No se pudo marcar el job como fallido")
     finally:
         db.close()
 
@@ -763,8 +761,6 @@ async def chat_stream(payload: dict):
         contents.append({"role": role, "parts": [{"text": h["content"]}]})
     contents.append({"role": "user", "parts": [{"text": message}]})
 
-    import httpx as _httpx
-
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{GEMINI_MODEL}:streamGenerateContent?alt=sse&key={GEMINI_API_KEY}"
@@ -777,7 +773,7 @@ async def chat_stream(payload: dict):
 
     async def generate():
         try:
-            async with _httpx.AsyncClient(timeout=60) as client:
+            async with httpx.AsyncClient(timeout=60) as client:
                 async with client.stream("POST", url, headers={"Content-Type": "application/json"}, json=body) as resp:
                     if resp.status_code != 200:
                         yield f"[Error Gemini: {resp.status_code}]"
@@ -798,10 +794,12 @@ async def chat_stream(payload: dict):
                             )
                             if text:
                                 yield text
-                        except Exception:
-                            pass
-        except Exception as e:
-            yield f"\n[Error: {str(e)}]"
+                        except (ValueError, KeyError, IndexError, AttributeError):
+                            logger.debug("Línea SSE de Gemini no interpretable")
+        except Exception:
+            # str(e) puede incluir la URL con la clave de API: no se expone al cliente.
+            logger.exception("Fallo en el streaming del chat")
+            yield "\n[Error: no se pudo completar la respuesta]"
 
     return StreamingResponse(
         generate(),

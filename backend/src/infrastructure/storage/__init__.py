@@ -27,7 +27,7 @@ class LocalFileStorage(FileStoragePort):
         try:
             Path(file_path).unlink(missing_ok=True)
             return True
-        except Exception:
+        except OSError:
             return False
 
     def list_files(self, directory: str, pattern: str = "*") -> List[str]:
