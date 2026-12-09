@@ -25,9 +25,9 @@ export default function Header({ jobId }: HeaderProps) {
         </span>
         <span
           className={`session-status ${isActive ? 'session-active' : ''}`}
-          title={isActive ? `Sesión activa: ${sessionName}` : 'No hay sesión activa'}
+          title={isActive ? `Sesión activa: ${sessionName}` : 'Introduce un nombre de sesión de al menos 5 caracteres'}
         >
-          {isActive ? sessionName : 'Sin sesión'}
+          {isActive ? sessionName : 'Falta nombre de sesión'}
         </span>
       </h1>
       {jobId && (
