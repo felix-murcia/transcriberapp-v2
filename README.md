@@ -149,7 +149,7 @@ docker compose -f docker-compose.yml down
 # Backend
 python -m venv venv_transcriber
 source venv_transcriber/bin/activate
-pip install -r backend/requirements.txt
+pip install -r backend/requirements-dev.txt   # runtime + tests/herramientas (solo runtime: requirements.txt)
 cp .env.example .env
 # Edit .env — POSTGRES_URL defaults to sqlite:///./local.db when unset
 python -m uvicorn backend.src.runner.web:app --host 0.0.0.0 --port 8002 --reload
@@ -232,7 +232,8 @@ Base path for all API routes: `/api/`
 ```
 transcriberapp-v2/
 ├── backend/
-│   ├── requirements.txt
+│   ├── requirements.txt          # dependencias de producción
+│   ├── requirements-dev.txt      # + pytest, flake8, yt-dlp
 │   └── src/
 │       ├── application/
 │       │   └── use_cases.py          # ProcessAudioUseCase, ProcessTextUseCase

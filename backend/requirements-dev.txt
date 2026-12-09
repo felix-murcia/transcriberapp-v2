@@ -1,0 +1,10 @@
+# Development and test tools: pip install -r backend/requirements-dev.txt
+-r requirements.txt
+
+# --- Testing & linting ---
+flake8==7.1.1
+pytest==9.0.2
+pytest-cov==7.0.0
+
+# --- Scripts (scripts/download_youtube_audio.py) ---
+yt-dlp>=2026.12.6

@@ -5,6 +5,7 @@ instance/
 *.pyo
 *.pyd
 *.txt
+!backend/requirements*.txt
 .Python
 env/
 venv/
