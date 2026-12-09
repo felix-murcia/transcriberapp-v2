@@ -79,7 +79,8 @@ class ChunkedUploadService:
             raise PayloadTooLargeError("El archivo supera el tamaño máximo permitido")
         return len(data)
 
-    def complete(self, owner, upload_id) -> CompletedUpload:
+    def complete(self, owner, upload_id, job_id) -> CompletedUpload:
+        """Assemble the chunks into the stored audio, named after ``job_id`` (the display name stays in the result)."""
         self._require(owner, upload_id)
         meta = self.store.get_metadata(owner, upload_id)
         if not meta:
@@ -93,7 +94,7 @@ class ChunkedUploadService:
         if mode not in VALID_MODES:
             raise InvalidRequestError("Modo inválido")
         name = safe_audio_stem(meta.get("name") or upload_id)
-        self.store.assemble(owner, upload_id, name, normalize_extension(meta.get("extension") or "webm"))
+        self.store.assemble(owner, upload_id, job_id, normalize_extension(meta.get("extension") or "webm"))
         return CompletedUpload(name=name, mode=mode, email=meta.get("email") or None)
 
     def received(self, owner, upload_id) -> list:

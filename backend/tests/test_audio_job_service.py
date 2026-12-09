@@ -261,3 +261,29 @@ def test_retry_run_failure_is_stored_on_the_job_and_keeps_the_audio():
     svc.retry_run("ana", "j1")
     assert history.events[-1] == ("fail", "j1", "otra vez")
     assert library.deleted == []
+
+
+class KeyedLibrary(FakeLibrary):
+    """Finds audios only under the given names (job id and/or legacy display name)."""
+
+    def __init__(self, stored):
+        super().__init__()
+        self.stored, self.looked_up = stored, []
+
+    def find(self, name):
+        self.looked_up.append(name)
+        return f"/audios/{name}.mp3" if name in self.stored else None
+
+
+def test_retry_locates_the_audio_by_job_id():
+    svc, history, library, processor = build_retry(failed_record(), library=KeyedLibrary({"j1"}))
+    svc.retry_start("ana", "j1")
+    svc.retry_run("ana", "j1")
+    assert processor.calls[0]["audio_path"] == "/audios/j1.mp3"
+
+
+def test_retry_falls_back_to_the_display_name_for_audios_stored_before_job_id_naming():
+    svc, history, library, processor = build_retry(failed_record(), library=KeyedLibrary({"reunion"}))
+    svc.retry_start("ana", "j1")
+    svc.retry_run("ana", "j1")
+    assert processor.calls[0]["audio_path"] == "/audios/reunion.mp3"

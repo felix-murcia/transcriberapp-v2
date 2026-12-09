@@ -71,20 +71,20 @@ def test_first_chunk_stores_normalised_single_line_metadata(svc):
 
 def test_complete_assembles_and_returns_job_data(svc):
     first_chunk(svc, email="a@x.com")
-    done = svc.complete("ana", "up-1")
+    done = svc.complete("ana", "up-1", "job-1")
     assert (done.name, done.mode, done.email) == ("reunión 1", "resumen", "a@x.com")
-    assert svc.store.assembled == [("ana", "up-1", "reunión 1", "mp3")]
+    assert svc.store.assembled == [("ana", "up-1", "job-1", "mp3")]
 
 
 def test_complete_unknown_upload_is_not_found(svc):
     with pytest.raises(UploadNotFoundError):
-        svc.complete("ana", "nope")
+        svc.complete("ana", "nope", "job-x")
 
 
 def test_other_owner_cannot_complete_or_cancel(svc):
     first_chunk(svc)
     with pytest.raises(UploadNotFoundError):
-        svc.complete("bob", "up-1")
+        svc.complete("bob", "up-1", "job-x")
     with pytest.raises(UploadNotFoundError):
         svc.cancel("bob", "up-1")
 
@@ -92,16 +92,16 @@ def test_other_owner_cannot_complete_or_cancel(svc):
 def test_complete_without_metadata_or_chunks_is_invalid(svc):
     svc.store.put_chunk("ana", "up-2", 1, b"x")
     with pytest.raises(InvalidRequestError):
-        svc.complete("ana", "up-2")
+        svc.complete("ana", "up-2", "job-x")
     svc.store.put_metadata("ana", "up-3", {"extension": "mp3", "name": "a", "mode": "resumen", "email": None})
     with pytest.raises(InvalidRequestError):
-        svc.complete("ana", "up-3")
+        svc.complete("ana", "up-3", "job-x")
 
 
 def test_complete_rejects_unknown_mode(svc):
     first_chunk(svc, mode="inventado")
     with pytest.raises(InvalidRequestError):
-        svc.complete("ana", "up-1")
+        svc.complete("ana", "up-1", "job-x")
 
 
 def test_cancel_discards(svc):
@@ -172,12 +172,12 @@ def test_complete_rejects_an_upload_with_missing_chunks(svc):
     first_chunk(svc, index=0, total=3)
     first_chunk(svc, index=2, total=3)
     with pytest.raises(InvalidRequestError):
-        svc.complete("ana", "up-1")
+        svc.complete("ana", "up-1", "job-x")
     assert svc.store.assembled == []
 
 
 def test_complete_accepts_an_upload_with_every_chunk(svc):
     for i in range(3):
         first_chunk(svc, index=i, total=3)
-    svc.complete("ana", "up-1")
+    svc.complete("ana", "up-1", "job-x")
     assert len(svc.store.assembled) == 1

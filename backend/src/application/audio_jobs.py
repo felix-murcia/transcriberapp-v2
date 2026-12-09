@@ -51,14 +51,21 @@ class AudioJobService:
             raise JobNotFoundError(job_id)
         if record.status != "failed":
             raise InvalidRequestError("Solo se puede reintentar un trabajo fallido")
-        if not self.library.find(record.audio_filename):
+        if not self._stored_key(job_id, record):
             raise InvalidRequestError("El audio ya no está en el servidor: vuelve a subirlo")
         self.history.restart_job(job_id)
 
     def retry_run(self, owner: str, job_id: str) -> None:
         """Background step: process again the audio kept after a failure, under the same job."""
         record = self.history.get(owner, job_id)
-        self._process(job_id, record.audio_filename, record.mode, None, record.audio_filename)
+        self._process(job_id, record.audio_filename, record.mode, None, self._stored_key(job_id, record) or job_id)
+
+    def _stored_key(self, job_id: str, record) -> Optional[str]:
+        """Key of the stored audio: the job id, or the display name for audios saved before job-id naming."""
+        for key in (job_id, record.audio_filename):
+            if self.library.find(key):
+                return key
+        return None
 
     def _process(self, job_id: str, name: str, mode: str, email: Optional[str], audio_key: str) -> None:
         """Never raises: any failure is stored on the job. The audio is freed only after a success."""
