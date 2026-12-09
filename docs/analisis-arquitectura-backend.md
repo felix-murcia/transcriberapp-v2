@@ -6,8 +6,8 @@ Método: lectura estática del código. No se ejecutó la aplicación ni la suit
 
 ## Estado de las correcciones
 
-Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, y de A6 y B1 la parte de `print` del servicio de dominio.
-Pendientes: C3, A1, resto de A6, M1, M5, M7 (parcial), B2–B8, CSRF y límite de tamaño total de subida.
+Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, B1, B2, B3, B4, B5, B7, B8 y de A6 la parte de `print` del servicio de dominio.
+Pendientes: C3, A1, resto de A6, M1, M5, M7 (parcial), B6 (el `config.py` con `FFMPEG_API_URL` ya se borró; queda documentar que ffmpeg se invoca en local), CSRF y límite de tamaño total de subida.
 
 ## Resumen ejecutivo
 
@@ -135,14 +135,14 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 
 | # | Hallazgo | Ubicación |
 |---|----------|-----------|
-| B1 | `print()` en lugar de `logger` en servicios y adaptadores (`[SVC]`, `[GROQ]`, `[EMAIL]`, `[JOB …]`); ya existe `logging_config` | `domain/services.py`, `groq_audio_transcriber.py`, `system_email_sender.py`, `runner/web.py` |
-| B2 | `except Exception` + `pass` silenciando errores (migración, cleanup, parseo SSE) | `runner/web.py:53,79,402,540,840` |
-| B3 | `payload: dict` sin esquema en endpoints (`process-text`, `transcriptions`, `conversations`, `chat/stream`): validación manual y sin documentación OpenAPI. Usar modelos Pydantic | `runner/web.py` |
-| B4 | Mensaje de error genérico enmascara la causa real y lanza `Exception` genérica en lugar de `TranscriptionError` (que ya existe en `domain/exceptions.py`) | `groq_audio_transcriber.py:95,99` |
-| B5 | `FFmpegAudioValidator` devuelve diccionarios de forma inconsistente (a veces sin `warnings`/`metadata`), parsea la salida de ffprobe línea a línea en vez de `-print_format json`, y repite `stat()`; método largo con constantes mágicas (3600, 500 MB, 1 KB) | `ffmpeg_audio_validator.py` |
-| B6 | `FFmpegAudioValidator` e infraestructura ejecutan ffmpeg/ffprobe local mientras `config.FFMPEG_API_URL` apunta a un servicio ffmpeg externo: dos estrategias de media sin unificar | `config.py:26`, adaptadores |
-| B7 | `audio_path.split("/")[-1]` en lugar de `Path.name` (no portable) | `use_cases.py:33` |
-| B8 | Importes dentro de funciones y a mitad de módulo (`import sqlalchemy as _sa`, `import httpx as _httpx`, `import json as _json`, `import bcrypt`), y constantes de configuración repartidas | `runner/web.py`, `auth/__init__.py` |
+| B1 ✅ | `print()` en lugar de `logger` en servicios y adaptadores (`[SVC]`, `[GROQ]`, `[EMAIL]`, `[JOB …]`); ya existe `logging_config` | `domain/services.py`, `groq_audio_transcriber.py`, `system_email_sender.py`, `runner/web.py` |
+| B2 ✅ | `except Exception` + `pass` silenciando errores (migración, cleanup, parseo SSE) | `runner/web.py:53,79,402,540,840` |
+| B3 ✅ | `payload: dict` sin esquema en endpoints (`process-text`, `transcriptions`, `conversations`, `chat/stream`): validación manual y sin documentación OpenAPI. Usar modelos Pydantic | `runner/web.py` |
+| B4 ✅ | Mensaje de error genérico enmascara la causa real y lanza `Exception` genérica en lugar de `TranscriptionError` (que ya existe en `domain/exceptions.py`) | `groq_audio_transcriber.py:95,99` |
+| B5 ✅ | `FFmpegAudioValidator` devuelve diccionarios de forma inconsistente (a veces sin `warnings`/`metadata`), parsea la salida de ffprobe línea a línea en vez de `-print_format json`, y repite `stat()`; método largo con constantes mágicas (3600, 500 MB, 1 KB) | `ffmpeg_audio_validator.py` |
+| B6 (parcial) | `FFmpegAudioValidator` e infraestructura ejecutan ffmpeg/ffprobe local mientras `config.FFMPEG_API_URL` apunta a un servicio ffmpeg externo: dos estrategias de media sin unificar | `config.py:26`, adaptadores |
+| B7 ✅ | `audio_path.split("/")[-1]` en lugar de `Path.name` (no portable) | `use_cases.py:33` |
+| B8 ✅ | Importes dentro de funciones y a mitad de módulo (`import sqlalchemy as _sa`, `import httpx as _httpx`, `import json as _json`, `import bcrypt`), y constantes de configuración repartidas | `runner/web.py`, `auth/__init__.py` |
 
 ---
 
