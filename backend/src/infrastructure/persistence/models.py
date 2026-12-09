@@ -8,6 +8,7 @@ extended later (e.g. adding indexes, relationships, etc.).
 from __future__ import annotations
 
 from datetime import datetime
+from backend.src.domain.clock import utc_now
 from typing import Optional, List
 
 from sqlalchemy import (
@@ -41,7 +42,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
     # Relaciones
     transcriptions: Mapped[List["Transcription"]] = relationship(
@@ -69,7 +70,7 @@ class Transcription(Base):
     transcription_text: Mapped[Optional[str]] = mapped_column(Text)
     summary_output: Mapped[Optional[str]] = mapped_column(Text)
     summaries: Mapped[Optional[dict]] = mapped_column(JSON, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     error_message: Mapped[Optional[str]] = mapped_column(Text)
 
@@ -98,7 +99,7 @@ class TranscriptionMode(Base):
     summary: Mapped[Optional[str]] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), default="completed")
     error_message: Mapped[Optional[str]] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
     transcription: Mapped[Transcription] = relationship("Transcription", back_populates="modes")
 
@@ -115,6 +116,6 @@ class Conversation(Base):
     )
     role: Mapped[str] = mapped_column(String(16), nullable=False)  # "user" o "assistant"
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    timestamp: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    timestamp: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
     transcription: Mapped[Transcription] = relationship("Transcription", back_populates="conversations")

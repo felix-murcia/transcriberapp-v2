@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 from datetime import datetime
+from backend.src.domain.clock import utc_now
 
 from sqlalchemy.orm import Session
 from sqlalchemy import select, delete, update
@@ -88,7 +89,7 @@ class TranscriptionRepository:
         return self.session.execute(stmt).scalars().all()
 
     def update_status(self, job_id: str, status: str, **extra) -> None:
-        data = {"status": status, "completed_at": datetime.utcnow()}
+        data = {"status": status, "completed_at": utc_now()}
         data.update(extra)
         self.session.execute(update(Transcription).where(Transcription.job_id == job_id).values(**data))
 

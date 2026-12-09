@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, List, Tuple
 from datetime import datetime
 
+from backend.src.domain.clock import utc_now
+
 
 @dataclass
 class TranscriptionJob:
@@ -25,7 +27,7 @@ class TranscriptionJob:
 
     def __post_init__(self) -> None:
         if self.created_at is None:
-            self.created_at = datetime.now()
+            self.created_at = utc_now()
 
 
 @dataclass(frozen=True)
@@ -97,7 +99,7 @@ class AudioChunk:
 
     def __post_init__(self) -> None:
         if self.uploaded_at is None:
-            self.uploaded_at = datetime.now()
+            self.uploaded_at = utc_now()
 
 
 @dataclass
@@ -114,4 +116,4 @@ class ChunkUploadSession:
 
     def __post_init__(self) -> None:
         if self.created_at is None:
-            self.created_at = datetime.now()
+            self.created_at = utc_now()
