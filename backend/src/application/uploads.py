@@ -45,14 +45,17 @@ class CompletedUpload:
     email: Optional[str]
 
 
+DEFAULT_STALE_SECONDS = 24 * 3600
 MAX_CHUNKS = 1000
 DEFAULT_MAX_CHUNK_BYTES = 8 * 1024 * 1024
 DEFAULT_MAX_TOTAL_BYTES = 500 * 1024 * 1024
 
 
 class ChunkedUploadService:
-    def __init__(self, store, max_chunk_bytes=DEFAULT_MAX_CHUNK_BYTES, max_total_bytes=DEFAULT_MAX_TOTAL_BYTES):
+    def __init__(self, store, max_chunk_bytes=DEFAULT_MAX_CHUNK_BYTES, max_total_bytes=DEFAULT_MAX_TOTAL_BYTES,
+                 stale_after_seconds=DEFAULT_STALE_SECONDS):
         self.store = store
+        self.stale_after_seconds = stale_after_seconds
         self.max_chunk_bytes = max_chunk_bytes
         self.max_total_bytes = max_total_bytes
 
@@ -64,6 +67,8 @@ class ChunkedUploadService:
         if len(data) > self.max_chunk_bytes:
             raise PayloadTooLargeError("Chunk demasiado grande")
         if index == 0:
+            # A new upload is a cheap moment to drop the leftovers of abandoned ones.
+            self.store.purge_older_than(self.stale_after_seconds)
             self.store.put_metadata(owner, upload_id, {
                 "extension": extension, "name": safe_audio_stem(name),
                 "mode": _one_line(mode), "email": _one_line(email),
