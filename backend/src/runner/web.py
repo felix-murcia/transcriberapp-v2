@@ -19,6 +19,7 @@ from backend.src.application.uploads import ChunkedUploadService
 from backend.src.infrastructure.storage.upload_store import LocalUploadStore
 
 from backend.src.application.audio_jobs import AudioJobService, AudioIntakeService
+from backend.src.application.summary_retry import SummaryRetryService
 from backend.src.infrastructure.settings import Settings
 from backend.src.web.csrf import csrf_origin_middleware
 from backend.src.application.chat import ChatService
@@ -59,6 +60,13 @@ def get_audio_job_service() -> AudioJobService:
         processor=ProcessAudioUseCase(get_transcription_service()),
         notifier=SystemEmailNotifier(),
         max_concurrent=get_settings().max_concurrent_jobs,
+    )
+
+
+def get_summary_retry_service() -> SummaryRetryService:
+    return SummaryRetryService(
+        history=get_history_service().history,
+        text_processor=ProcessTextUseCase(get_transcription_service()),
     )
 
 
@@ -160,6 +168,14 @@ async def process_audio(
         process_audio_job, user=user, job_id=job_id, nombre=Path(file.filename).stem, modo=mode, email=email,
         audio_key=job_id,
     )
+    return {"success": True, "status": "processing", "job_id": job_id}
+
+
+@_api.post("/api/retry-summary/{job_id}")
+async def retry_summary(job_id: str, background_tasks: BackgroundTasks, user: dict = Depends(require_user)):
+    """Retry only the summary of a failed job, reusing its stored transcription (no new transcription cost)."""
+    get_summary_retry_service().start(owner_of(user), job_id)
+    background_tasks.add_task(retry_summary_job, user=user, job_id=job_id)
     return {"success": True, "status": "processing", "job_id": job_id}
 
 
@@ -292,6 +308,11 @@ def get_status(job_id: str, user: dict = Depends(require_user)):
 def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: str = None, audio_key: str = None):
     """Background task: delegate to the audio job use case."""
     get_audio_job_service().run(owner_of(user), job_id, nombre, modo, email, audio_key=audio_key)
+
+
+def retry_summary_job(user: dict, job_id: str):
+    """Background task: summarize the stored transcription of a failed job."""
+    get_summary_retry_service().run(owner_of(user), job_id)
 
 
 # =============================================================================
