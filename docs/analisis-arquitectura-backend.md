@@ -117,7 +117,7 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 - `process_audio_job` busca el audio por nombre probando extensiones (`:~486`): acoplamiento implícito entre el handler de subida y el job (el contrato es "un fichero con este nombre en `audios/`").
 - Riesgo de path traversal a revisar: `nombre` y `uploadId` llegan del cliente y se usan para construir rutas.
 
-### M7. Violaciones de DIP en infraestructura y runner
+### M7. Violaciones de DIP en infraestructura y runner — PARCIAL (tipado del caso de uso y `AudioFile` inmutable hechos; la dependencia del runner con ORM/engine queda para C3/A1)
 - `GetJobStatusUseCase.__init__(self, job_repo)` sin tipo: debe depender de `JobStatusRepositoryPort`.
 - `runner/web.py` depende de `SessionLocal`, `engine` y modelos ORM concretos.
 - `AudioFile` (value object de dominio) no es inmutable, ni `dataclass(frozen=True)`, y `validation_issues: List[str] | None` obliga a `__post_init__` para normalizar.

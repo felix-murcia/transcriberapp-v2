@@ -26,6 +26,6 @@ class LocalAudioFileReader(AudioFileReaderPort):
             size_bytes=file_size,
             extension=extension,
             is_valid=True,
-            validation_issues=[],
+            validation_issues=(),
             validation_warnings=[],
         )

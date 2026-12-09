@@ -3,7 +3,7 @@ Domain entities for TranscriberApp (copied from legacy).
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional, List
+from typing import Any, Dict, Optional, List, Tuple
 from datetime import datetime
 
 
@@ -28,23 +28,17 @@ class TranscriptionJob:
             self.created_at = datetime.now()
 
 
-@dataclass
+@dataclass(frozen=True)
 class AudioFile:
-    """Value object representing an audio file."""
+    """Immutable value object representing an audio file."""
 
     path: str
     filename: str
     size_bytes: int
     extension: str
     is_valid: bool = True
-    validation_issues: List[str] | None = None
-    validation_warnings: List[str] | None = None
-
-    def __post_init__(self) -> None:
-        if self.validation_issues is None:
-            self.validation_issues = []
-        if self.validation_warnings is None:
-            self.validation_warnings = []
+    validation_issues: Tuple[str, ...] = ()
+    validation_warnings: Tuple[str, ...] = ()
 
 
 @dataclass

@@ -8,6 +8,7 @@ from __future__ import annotations
 from uuid import uuid4
 from typing import Optional
 
+from backend.src.domain.ports import JobStatusRepositoryPort
 from backend.src.domain.services import TranscriptionService
 from backend.src.domain.entities import TranscriptionJob
 from backend.src.domain.exceptions import AudioValidationError
@@ -106,7 +107,7 @@ class ProcessTextUseCase:
 class GetJobStatusUseCase:
     """Use case: Get job status."""
 
-    def __init__(self, job_repo):
+    def __init__(self, job_repo: JobStatusRepositoryPort):
         self.job_repo = job_repo
 
     def execute(self, job_id: str) -> dict:
