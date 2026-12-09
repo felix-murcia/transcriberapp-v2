@@ -6,8 +6,8 @@ Método: lectura estática del código. No se ejecutó la aplicación ni la suit
 
 ## Estado de las correcciones
 
-Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, A1, C3, límite de tamaño de subida (`MAX_UPLOAD_MB`/`MAX_CHUNK_MB`, 413), CSRF (comprobación de Origin/Referer en peticiones no seguras; reutiliza `CORS_ALLOWED_ORIGINS`), B1, B2, B3, B4, B5, B7, B8, partes de M1 y M5 (ver sus secciones) y de A6 la parte de `print` del servicio de dominio.
-Pendientes: resto de A6, M1 y M5 (parcial), M7 (la parte del ORM en el runner queda resuelta con A1), B6 (el `config.py` con `FFMPEG_API_URL` ya se borró; queda documentar que ffmpeg se invoca en local).
+Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, A1, C3, límite de tamaño de subida (`MAX_UPLOAD_MB`/`MAX_CHUNK_MB`, 413), CSRF (comprobación de Origin/Referer en peticiones no seguras; reutiliza `CORS_ALLOWED_ORIGINS`), B1, B2, B3, B4, B5, B7, B8, M1, M5 y de A6 la parte de `print` del servicio de dominio.
+Pendientes: resto de A6, M7 (la parte del ORM en el runner queda resuelta con A1), B6 (el `config.py` con `FFMPEG_API_URL` ya se borró; queda documentar que ffmpeg se invoca en local).
 
 ## Resumen ejecutivo
 
@@ -86,7 +86,7 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 
 ## 3. Medias
 
-### M1. Raíz de composición dispersa y sin configuración inyectada — PARCIAL (servicio construido una sola vez y DI sin código muerto; falta inyectar una `Settings` en vez de `os.getenv` por adaptador)
+### ✅ M1. Raíz de composición dispersa y sin configuración inyectada — RESUELTO (`Settings` leída una vez e inyectada a los adaptadores; el servicio se construye una sola vez)
 - `infrastructure/dependency_injection.py` crea todo con constructores sin argumentos. Cada adaptador lee `os.getenv` por su cuenta (`GroqAudioTranscriber:24-27`, `GeminiAISummarizer:472-473`, `LocalOutputFormatter:16`, la factory de job status), mientras que `config.py` existe y no se usa.
 - `create_transcription_service()` se invoca en cada petición (`runner/web.py:~165`, `~497`), reconstruyendo todos los adaptadores y el cliente.
 - `file_storage = LocalFileStorage()` se crea y no se usa (`dependency_injection.py:25`); los `get_*` auxiliares no tienen consumidores aparentes.
@@ -108,7 +108,7 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 ### ✅ M4. Servicios de autenticación infra sin uso real — RESUELTO
 - `infrastructure/auth/__init__.py`: `JWTAuthenticator` con secreto por defecto `"default-secret-key"`; `get_auth_service()` acepta cualquier usuario/contraseña no vacíos; `InMemorySessionManager` sin expiración. No los usa el flujo real (que es OAuth por cookie) pero existen y están testeados (`tests/test_auth_infrastructure.py`), con riesgo de que alguien los enchufe. Eliminarlos o llevarlos tras un puerto `AuthenticatorPort`.
 
-### M5. Lógica de negocio en el adaptador de infraestructura de IA — PARCIAL (prompts y etiquetas en `ai/prompts.py`, clave de Gemini en cabecera; falta un `Enum` de modos en el dominio y llevar el chat a un `ChatPort`)
+### ✅ M5. Lógica de negocio en el adaptador de infraestructura de IA — RESUELTO (prompts en `ai/prompts.py`, clave en cabecera, `SummaryMode` en el dominio, chat tras `ChatPort`)
 - `infrastructure/ai/gemini_ai_summarizer.py` (515 líneas): ~450 líneas de prompts por modo incrustados como literales. Los modos disponibles están además triplicados: `config.AVAILABLE_MODES`, `config.AVAILABLE_MODES_DICT` y el módulo Gemini. La lista de modos de resumen es concepto de dominio y debería ser un `Enum`/value object.
 - El chat usa Gemini directamente desde `runner/web.py:736-856` con una segunda API key y un segundo `_MODE_LABELS`, en lugar del adaptador/puerto de IA. La clave va en la URL (`?key=...`, `:~800`) y puede acabar en logs.
 

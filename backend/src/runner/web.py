@@ -18,6 +18,7 @@ from backend.src.application.uploads import ChunkedUploadService
 from backend.src.infrastructure.storage.upload_store import LocalUploadStore
 
 from backend.src.application.audio_jobs import AudioJobService, ImmediateAudioService
+from backend.src.infrastructure.settings import Settings
 from backend.src.web.csrf import csrf_origin_middleware
 from backend.src.application.chat import ChatService
 from backend.src.infrastructure.ai.gemini_chat import GeminiChat
@@ -44,7 +45,7 @@ init_db()
 @functools.lru_cache(maxsize=1)
 def get_transcription_service():
     """Composition root: adapters are wired once and shared (the service holds no per-request state)."""
-    return create_transcription_service()
+    return create_transcription_service(get_settings())
 
 
 @functools.lru_cache(maxsize=1)
@@ -62,14 +63,15 @@ def get_audio_job_service() -> AudioJobService:
     )
 
 
-def _limit_bytes(env_name: str, default_mb: int) -> int:
-    return int(float(os.getenv(env_name, default_mb)) * 1024 * 1024)
+def get_settings() -> Settings:
+    """Configuration snapshot; read per call so services built later see current values."""
+    return Settings.from_env()
 
 
 def get_immediate_service() -> ImmediateAudioService:
     return ImmediateAudioService(
         LocalAudioLibrary("audios"), ProcessAudioUseCase(get_transcription_service()), SystemEmailNotifier(),
-        max_bytes=_limit_bytes("MAX_UPLOAD_MB", 500),
+        max_bytes=get_settings().max_upload_bytes,
     )
 
 
@@ -77,8 +79,8 @@ def get_upload_service() -> ChunkedUploadService:
     # Not cached: UPLOADS_TEMP_DIR is read at import time and tests reload the module.
     return ChunkedUploadService(
         LocalUploadStore(UPLOADS_TEMP_DIR, "audios"),
-        max_chunk_bytes=_limit_bytes("MAX_CHUNK_MB", 8),
-        max_total_bytes=_limit_bytes("MAX_UPLOAD_MB", 500),
+        max_chunk_bytes=get_settings().max_chunk_bytes,
+        max_total_bytes=get_settings().max_upload_bytes,
     )
 
 
@@ -136,7 +138,7 @@ app.include_router(auth_router)
 _api = APIRouter(dependencies=[Depends(require_user)])
 
 # Directorio temporal para chunks
-UPLOADS_TEMP_DIR = os.getenv("UPLOADS_TEMP_DIR", "/tmp/audios_chunks")
+UPLOADS_TEMP_DIR = get_settings().uploads_temp_dir
 Path(UPLOADS_TEMP_DIR).mkdir(parents=True, exist_ok=True)
 
 
@@ -155,7 +157,7 @@ async def process_audio(
     """Process a single audio file synchronously (transcription + summary)."""
     job_id = str(uuid4())
     try:
-        data = await file.read(_limit_bytes("MAX_UPLOAD_MB", 500) + 1)
+        data = await file.read(get_settings().max_upload_bytes + 1)
         result = get_immediate_service().run(file.filename, data, mode, email, job_id)
         return JSONResponse(
             status_code=200,
@@ -250,7 +252,7 @@ async def upload_chunk(
     user: dict = Depends(require_user),
 ):
     """Receive one chunk of a large audio upload."""
-    content = await chunk.read(_limit_bytes("MAX_CHUNK_MB", 8) + 1)
+    content = await chunk.read(get_settings().max_chunk_bytes + 1)
     received = get_upload_service().receive_chunk(
         owner_of(user), uploadId, chunkIndex, totalChunks, content, nombre, modo, email, extension,
     )
@@ -395,12 +397,10 @@ def get_conversation(job_id: str, user: dict = Depends(require_user)):
 # Chat streaming endpoint
 # =============================================================================
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("USE_MODEL", "gemini-2.5-flash-lite")
 
 @functools.lru_cache(maxsize=1)
 def get_chat_service() -> ChatService:
-    return ChatService(GeminiChat(api_key=GEMINI_API_KEY, model=GEMINI_MODEL))
+    return ChatService(GeminiChat(api_key=get_settings().gemini_api_key, model=get_settings().gemini_model))
 
 
 @_api.post("/api/chat/stream")

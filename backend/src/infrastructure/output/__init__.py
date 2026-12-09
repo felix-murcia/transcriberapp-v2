@@ -1,7 +1,6 @@
 """Infrastructure layer - output formatting implementations.
 Concrete implementations of output formatting ports.
 """
-import os
 import json
 from pathlib import Path
 from typing import Dict, Any
@@ -12,8 +11,8 @@ from backend.src.domain.ports import OutputFormatterPort
 class LocalOutputFormatter(OutputFormatterPort):
     """Local file system output formatter implementation."""
 
-    def __init__(self, base_dir: str = None):
-        self.base_dir = Path(base_dir or os.getenv("APP_BASE_DIR", "/app"))
+    def __init__(self, base_dir: str = "/app"):
+        self.base_dir = Path(base_dir)
 
     def save_transcription(self, job_id: str, audio_name: str, text: str) -> str:
         """Save transcription to local file system."""

@@ -9,7 +9,7 @@ def test_runner_builds_the_service_only_once(monkeypatch, tmp_path):
     from backend.src.runner import web
     web = importlib.reload(web)
     built = []
-    monkeypatch.setattr(web, "create_transcription_service", lambda: built.append(1) or object())
+    monkeypatch.setattr(web, "create_transcription_service", lambda settings=None: built.append(1) or object())
     first, second = web.get_transcription_service(), web.get_transcription_service()
     assert first is second
     assert len(built) == 1

@@ -3,11 +3,11 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
+from backend.src.domain.modes import SummaryMode
 from backend.src.domain.exceptions import InvalidRequestError, PayloadTooLargeError, UploadNotFoundError
 
 ALLOWED_AUDIO_EXTENSIONS = ("mp3", "webm", "wav", "m4a", "ogg")
-VALID_MODES = ("resumen", "tecnico", "refinamiento", "ejecutivo", "bullet",
-               "comparative", "product_manager", "project_manager", "quality_assurance")
+VALID_MODES = tuple(m.value for m in SummaryMode)
 _UPLOAD_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _UNSAFE_NAME_CHARS = re.compile(r"[^\w\- .]", re.UNICODE)
 
