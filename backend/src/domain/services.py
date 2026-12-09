@@ -71,9 +71,7 @@ class TranscriptionService:
 
             # 4. Save transcription if enabled
             if self.save_files:
-                self.formatter.save_transcription(
-                    job.job_id, job.audio_filename, transcription_text
-                )
+                self.formatter.save_transcription(job.job_id, transcription_text)
 
             # 5. Summarize with AI
             logger.info("Resumiendo con modo=%s", job.mode)
@@ -86,9 +84,7 @@ class TranscriptionService:
 
             # 6. Save output if enabled
             if self.save_files:
-                output_path = self.formatter.save_output(
-                    job.job_id, job.audio_filename, summary_output, job.mode
-                )
+                output_path = self.formatter.save_output(job.job_id, summary_output, job.mode)
             else:
                 output_path = None
 
@@ -135,16 +131,14 @@ class TranscriptionService:
             self._update_job_status(job)
 
             if save:
-                self.formatter.save_transcription(job.job_id, job.audio_filename, text)
+                self.formatter.save_transcription(job.job_id, text)
 
             # Summarize with AI
             summary_output = self.summarizer.summarize(text, job.mode)
             job.summary_output = summary_output
 
             if save:
-                output_path = self.formatter.save_output(
-                    job.job_id, job.audio_filename, summary_output, job.mode
-                )
+                output_path = self.formatter.save_output(job.job_id, summary_output, job.mode)
             else:
                 output_path = None
 

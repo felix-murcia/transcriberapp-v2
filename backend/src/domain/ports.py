@@ -57,11 +57,11 @@ class OutputFormatterPort(ABC):
     """Port for formatting and persisting output (driven)."""
 
     @abstractmethod
-    def save_transcription(self, job_id: str, audio_name: str, text: str) -> str:
+    def save_transcription(self, job_id: str, text: str) -> str:
         ...
 
     @abstractmethod
-    def save_output(self, job_id: str, audio_name: str, content: str, mode: str) -> str:
+    def save_output(self, job_id: str, content: str, mode: str) -> str:
         ...
 
     @abstractmethod

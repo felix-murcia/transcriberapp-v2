@@ -15,7 +15,7 @@ class LocalOutputFormatter(OutputFormatterPort):
     def __init__(self, base_dir: str = "/app"):
         self.base_dir = Path(base_dir)
 
-    def save_transcription(self, job_id: str, audio_name: str, text: str) -> str:
+    def save_transcription(self, job_id: str, text: str) -> str:
         """Save transcription to local file system."""
         transcripts_dir = self.base_dir / "transcripts"
         transcripts_dir.mkdir(parents=True, exist_ok=True)
@@ -27,7 +27,7 @@ class LocalOutputFormatter(OutputFormatterPort):
         
         return str(path)
 
-    def save_output(self, job_id: str, audio_name: str, content: str, mode: str) -> str:
+    def save_output(self, job_id: str, content: str, mode: str) -> str:
         """Save processed output to local file system."""
         outputs_dir = self.base_dir / "outputs"
         outputs_dir.mkdir(parents=True, exist_ok=True)
