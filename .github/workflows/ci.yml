@@ -87,7 +87,6 @@ jobs:
             "POSTGRES_URL=postgresql://transcriber:transcriberpass@postgres:5432/transcriberapp" \
             "REDIS_URL=redis://redis:6379" \
             "SECRET_KEY=ci-secret-key-not-for-production" \
-            "FFMPEG_API_URL=http://ffmpeg-api:8080" \
             "UPLOADS_TEMP_DIR=/tmp/audios_chunks" \
             "RECORDINGS_DIR=/app/recordings" \
             > .env.prod
