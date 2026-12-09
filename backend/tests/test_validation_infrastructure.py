@@ -16,7 +16,7 @@ class TestFFmpegAudioValidator:
     def test_validate_success(self, mock_run):
         mock_run.return_value = MagicMock(
             returncode=0,
-            stdout="[STREAM]\ncodec_name=mp3\nduration=120.5\n",
+            stdout='{"streams":[{"codec_type":"audio","codec_name":"mp3"}],"format":{"duration":"120.5"}}',
             stderr=""
         )
         validator = FFmpegAudioValidator()
@@ -58,10 +58,39 @@ class TestFFmpegAudioValidator:
     def test_validate_no_streams(self, mock_run):
         mock_run.return_value = MagicMock(
             returncode=0,
-            stdout="duration=10.0\n",
+            stdout='{"streams":[],"format":{"duration":"10.0"}}',
             stderr=""
         )
         validator = FFmpegAudioValidator()
         result = validator.validate("/path/to/audio.mp3")
         assert result.valid is False
         assert any("stream" in i.lower() for i in result.issues)
+
+
+    @patch('subprocess.run')
+    def test_validate_video_only_file_has_no_audio_stream(self, mock_run):
+        mock_run.return_value = MagicMock(
+            returncode=0,
+            stdout='{"streams":[{"codec_type":"video","codec_name":"h264"}],"format":{"duration":"10"}}',
+            stderr="",
+        )
+        result = FFmpegAudioValidator().validate("/path/to/video.mp4")
+        assert result.valid is False
+        assert any("audio" in i.lower() for i in result.issues)
+
+    @patch('subprocess.run')
+    def test_validate_warns_on_long_audio(self, mock_run):
+        mock_run.return_value = MagicMock(
+            returncode=0,
+            stdout='{"streams":[{"codec_type":"audio","codec_name":"mp3"}],"format":{"duration":"7200"}}',
+            stderr="",
+        )
+        result = FFmpegAudioValidator().validate("/path/to/audio.mp3")
+        assert result.valid is True
+        assert any("longer than 1 hour" in w for w in result.warnings)
+
+    @patch('subprocess.run')
+    def test_validate_requests_json_output(self, mock_run):
+        mock_run.return_value = MagicMock(returncode=1, stdout="", stderr="x")
+        FFmpegAudioValidator().validate("/path/to/audio.mp3")
+        assert "json" in mock_run.call_args[0][0]
