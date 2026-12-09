@@ -2,7 +2,7 @@
 import json
 from unittest.mock import Mock, patch
 
-from backend.src.infrastructure.ai.gemini_ai_summarizer import GeminiAISummarizer
+from backend.src.infrastructure.ai.gemini.summarizer import GeminiAISummarizer
 from backend.src.infrastructure.ai.prompts import prompt_for
 
 OK = {"candidates": [{"content": {"parts": [{"text": " resumen "}]}}]}

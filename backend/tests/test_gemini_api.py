@@ -1,8 +1,8 @@
 """The Gemini API key travels in a header, never in the URL (M5)."""
 from unittest.mock import Mock, patch
 
-from backend.src.infrastructure.ai.gemini_api import gemini_headers, gemini_url
-from backend.src.infrastructure.ai import GeminiAISummarizer
+from backend.src.infrastructure.ai.gemini.api import gemini_headers, gemini_url
+from backend.src.infrastructure.ai.gemini import GeminiAISummarizer
 
 
 def test_url_has_no_key_and_targets_model_method():

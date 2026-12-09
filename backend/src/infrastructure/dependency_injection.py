@@ -4,7 +4,7 @@ Factory functions to create and wire all port implementations.
 from backend.src.infrastructure.file_processing import LocalAudioFileReader
 from backend.src.infrastructure.validation import FFmpegAudioValidator
 from backend.src.infrastructure.transcription import GroqAudioTranscriber
-from backend.src.infrastructure.ai import GeminiAISummarizer
+from backend.src.infrastructure.ai import providers
 from backend.src.infrastructure.output import LocalOutputFormatter
 from backend.src.infrastructure.settings import Settings
 
@@ -19,7 +19,7 @@ def create_transcription_service(settings: Settings = None):
     file_reader = LocalAudioFileReader()
     validator = FFmpegAudioValidator()
     transcriber = GroqAudioTranscriber(settings.groq_api_key, settings.groq_model, settings.language)
-    summarizer = GeminiAISummarizer(settings.gemini_api_key, settings.gemini_model)
+    summarizer = providers.create_summarizer(settings)
     formatter = LocalOutputFormatter(settings.app_base_dir)
     job_repo = get_job_status_repository()  # Uses appropriate implementation based on environment
     

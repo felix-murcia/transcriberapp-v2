@@ -3,7 +3,7 @@ Tests for AI infrastructure implementations.
 """
 import pytest
 from unittest.mock import patch, MagicMock
-from backend.src.infrastructure.ai import GeminiAISummarizer
+from backend.src.infrastructure.ai.gemini import GeminiAISummarizer
 
 FAKE_RESPONSE = {
     "candidates": [{"content": {"parts": [{"text": "Summary text"}]}}]

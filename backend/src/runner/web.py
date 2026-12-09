@@ -23,7 +23,7 @@ from backend.src.application.summary_retry import SummaryRetryService
 from backend.src.infrastructure.settings import Settings
 from backend.src.web.csrf import csrf_origin_middleware
 from backend.src.application.chat import ChatService
-from backend.src.infrastructure.ai.gemini_chat import GeminiChat
+from backend.src.infrastructure.ai.providers import create_chat
 from backend.src.application.history import TranscriptionHistoryService
 from backend.src.domain.exceptions import InvalidRequestError, JobNotFoundError, PayloadTooLargeError, UploadNotFoundError
 from backend.src.infrastructure.persistence.history import SQLAlchemyTranscriptionHistory
@@ -437,7 +437,7 @@ def get_conversation(job_id: str, user: dict = Depends(require_user)):
 
 @functools.lru_cache(maxsize=1)
 def get_chat_service() -> ChatService:
-    return ChatService(GeminiChat(api_key=get_settings().gemini_api_key, model=get_settings().gemini_model))
+    return ChatService(create_chat(get_settings()))
 
 
 @_api.post("/api/chat/stream")
