@@ -65,3 +65,14 @@ def test_summary_prompts_use_one_heading_style():
         for line in prompts.prompt_for(mode).splitlines():
             if re.match(r"#{1,6} ", line):
                 assert re.match(r"#{1,2} ", line) and "**" not in line, (mode, line)
+
+
+def test_bullet_example_contains_only_title_and_bullets():
+    lines = [l for l in prompts.prompt_for("bullet").split("# Título Breve y Descriptivo")[1].splitlines() if l.strip()]
+    assert lines and all(l.startswith("- ") for l in lines[:3])
+    assert not any(l.startswith("- *(") for l in lines)
+
+
+def test_technical_prompt_does_not_ask_to_guess_versions():
+    text = prompts.prompt_for("tecnico")
+    assert "versión estable actual" not in text and "no la supongas" in text
