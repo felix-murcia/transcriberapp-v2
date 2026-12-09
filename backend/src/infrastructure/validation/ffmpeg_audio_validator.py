@@ -5,13 +5,13 @@ FFmpeg-based audio validator implementation.
 import subprocess
 from pathlib import Path
 from backend.src.domain.ports import AudioValidatorPort
-from backend.src.domain.entities import AudioFile
+from backend.src.domain.entities import ValidationResult
 
 
 class FFmpegAudioValidator(AudioValidatorPort):
     """FFmpeg-based audio file validator."""
 
-    def validate(self, file_path: str) -> dict:
+    def validate(self, file_path: str) -> ValidationResult:
         """Validate audio file using FFmpeg."""
         try:
             # Use FFmpeg to get file information
@@ -23,11 +23,7 @@ class FFmpegAudioValidator(AudioValidatorPort):
             )
             
             if result.returncode != 0:
-                return {
-                    "valid": False,
-                    "issues": ["FFmpeg validation failed"],
-                    "error": result.stderr
-                }
+                return ValidationResult(issues=["FFmpeg validation failed"], error=result.stderr)
             
             # Parse FFmpeg output to get basic info
             duration = None
@@ -75,35 +71,20 @@ class FFmpegAudioValidator(AudioValidatorPort):
                 elif file_size < 1024:  # 1KB
                     issues.append("File is too small")
             
-            valid = len(issues) == 0
-            
-            return {
-                "valid": valid,
-                "issues": issues,
-                "warnings": warnings,
-                "metadata": {
+            return ValidationResult(
+                issues=issues,
+                warnings=warnings,
+                metadata={
                     "duration": duration,
                     "codec": codec,
                     "streams": stream_count,
-                    "file_size": file_path_obj.stat().st_size if file_path_obj.exists() else None
-                }
-            }
+                    "file_size": file_path_obj.stat().st_size if file_path_obj.exists() else None,
+                },
+            )
             
         except subprocess.TimeoutExpired:
-            return {
-                "valid": False,
-                "issues": ["Validation timeout"],
-                "error": "FFprobe timed out"
-            }
+            return ValidationResult(issues=["Validation timeout"], error="FFprobe timed out")
         except FileNotFoundError:
-            return {
-                "valid": False,
-                "issues": ["FFmpeg not found"],
-                "error": "FFmpeg/FFprobe is not installed"
-            }
+            return ValidationResult(issues=["FFmpeg not found"], error="FFmpeg/FFprobe is not installed")
         except Exception as e:
-            return {
-                "valid": False,
-                "issues": ["Validation error"],
-                "error": str(e)
-            }
+            return ValidationResult(issues=["Validation error"], error=str(e))

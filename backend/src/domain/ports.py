@@ -6,7 +6,7 @@ Copied from legacy and adjusted import paths.
 from abc import ABC, abstractmethod
 from typing import Optional, List, Dict, Any
 
-from .entities import AudioFile
+from .entities import AudioFile, ValidationResult
 
 
 class AudioTranscriberPort(ABC):
@@ -39,8 +39,8 @@ class AudioValidatorPort(ABC):
     """Port for audio validation services (driven)."""
 
     @abstractmethod
-    def validate(self, audio_path: str) -> Dict[str, Any]:
-        """Validate an audio file and return a dict with ``valid`` flag, ``issues`` and ``warnings``."""
+    def validate(self, audio_path: str) -> ValidationResult:
+        """Validate an audio file; blocking problems go in ``issues``, the rest in ``warnings``."""
         ...
 
 

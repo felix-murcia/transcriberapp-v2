@@ -5,6 +5,8 @@ Contains business logic and domain services.
 
 from __future__ import annotations
 
+import logging
+
 from backend.src.domain.ports import (
     AudioTranscriberPort,
     AudioValidatorPort,
@@ -15,6 +17,8 @@ from backend.src.domain.ports import (
 )
 from backend.src.domain.entities import TranscriptionJob, ProcessingResult
 from backend.src.domain.exceptions import AudioValidationError
+
+logger = logging.getLogger(__name__)
 
 
 class TranscriptionService:
@@ -53,27 +57,16 @@ class TranscriptionService:
             # 2. Validate audio
             validation_result = self.validator.validate(audio_file.path)
 
-            if not validation_result.get("valid", False):
-                non_length_issues = [
-                    issue for issue in validation_result.get("issues", [])
-                    if "demasiado largo" not in issue.lower() and "too long" not in issue.lower()
-                ]
-                if non_length_issues:
-                    raise AudioValidationError(
-                        f"Audio not valid: {', '.join(non_length_issues)}",
-                        validation_result,
-                    )
-                validation_result["warnings"] = validation_result.get("warnings", []) + [
-                    issue for issue in validation_result.get("issues", [])
-                    if "demasiado largo" in issue.lower() or "too long" in issue.lower()
-                ]
-                validation_result["valid"] = True
-                audio_file.is_valid = False
+            if not validation_result.valid:
+                raise AudioValidationError(
+                    f"Audio not valid: {', '.join(validation_result.issues)}",
+                    validation_result.to_dict(),
+                )
 
             # 3. Transcribe
-            print(f"[SVC] Validacion OK. Transcribiendo: {audio_file.path}")
+            logger.info("Validación OK. Transcribiendo: %s", audio_file.path)
             transcription_text, metadata = self.transcriber.transcribe(audio_file.path)
-            print(f"[SVC] Transcripcion obtenida ({len(transcription_text)} chars): {transcription_text[:100]!r}")
+            logger.info("Transcripción obtenida (%d caracteres)", len(transcription_text))
             job.transcription_text = transcription_text
 
             # 4. Save transcription if enabled
@@ -83,9 +76,9 @@ class TranscriptionService:
                 )
 
             # 5. Summarize with AI
-            print(f"[SVC] Resumiendo con modo={job.mode}")
+            logger.info("Resumiendo con modo=%s", job.mode)
             summary_output = self.summarizer.summarize(transcription_text, job.mode)
-            print(f"[SVC] Resumen obtenido ({len(summary_output)} chars)")
+            logger.info("Resumen obtenido (%d caracteres)", len(summary_output))
             job.summary_output = summary_output
 
             # 6. Save output if enabled
