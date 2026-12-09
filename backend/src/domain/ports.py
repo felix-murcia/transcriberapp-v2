@@ -209,6 +209,10 @@ class UploadStorePort(ABC):
         """Total size of the chunks stored so far."""
 
     @abstractmethod
+    def received_indices(self, owner: str, upload_id: str) -> list:
+        """Sorted indices of the chunks stored so far (empty if the upload is unknown)."""
+
+    @abstractmethod
     def chunk_count(self, owner: str, upload_id: str) -> int: ...
 
     @abstractmethod

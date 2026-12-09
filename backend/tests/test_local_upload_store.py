@@ -62,3 +62,11 @@ def test_purge_removes_only_stale_uploads_of_any_owner(tmp_path):
 
 def test_purge_on_missing_base_dir_is_a_noop(tmp_path):
     assert store(tmp_path).purge_older_than(1) == 0
+
+
+def test_received_indices_lists_stored_chunks_sorted(tmp_path):
+    s = store(tmp_path)
+    assert s.received_indices("ana", "u1") == []
+    for i in (3, 0, 12):
+        s.put_chunk("ana", "u1", i, b"x")
+    assert s.received_indices("ana", "u1") == [0, 3, 12]

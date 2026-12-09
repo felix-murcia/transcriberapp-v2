@@ -260,6 +260,12 @@ async def upload_complete(
     return {"status": "processing", "job_id": job_id, "message": "Audio recibido. Procesamiento iniciado."}
 
 
+@_api.get("/api/upload-status/{upload_id}")
+async def upload_status(upload_id: str, user: dict = Depends(require_user)):
+    """Chunks already received for an upload (empty if none), used to resume interrupted uploads."""
+    return {"uploadId": upload_id, "received": get_upload_service().received(owner_of(user), upload_id)}
+
+
 @_api.post("/api/upload-cancel")
 async def upload_cancel(uploadId: str = Form(...), user: dict = Depends(require_user)):
     """Cancel a chunked upload session."""
