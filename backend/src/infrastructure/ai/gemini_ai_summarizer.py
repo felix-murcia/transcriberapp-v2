@@ -7,6 +7,7 @@ import os
 import json
 import requests
 from backend.src.domain.ports import AISummarizerPort
+from backend.src.infrastructure.ai.gemini_api import gemini_headers, gemini_url
 
 # ── Prompts (migrated from legacy) ───────────────────────────────────────────
 
@@ -497,10 +498,9 @@ class GeminiAISummarizer(AISummarizerPort):
             }
         }
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
         response = requests.post(
-            url,
-            headers={"Content-Type": "application/json"},
+            gemini_url(self.model, "generateContent"),
+            headers=gemini_headers(self.api_key),
             data=json.dumps(request_data),
             timeout=120,
         )

@@ -26,6 +26,7 @@ from backend.src.infrastructure.dependency_injection import (
     create_transcription_service,
     get_background_tasks_adapter,
 )
+from backend.src.infrastructure.ai.gemini_api import gemini_headers, gemini_url
 from backend.src.infrastructure.persistence.migrations import migrate_legacy_summaries
 from backend.src.infrastructure.persistence import get_database_url, get_engine, get_session, init_db
 from backend.src.infrastructure.persistence.repositories import (
@@ -764,10 +765,7 @@ async def chat_stream(payload: ChatStreamIn):
         contents.append({"role": role, "parts": [{"text": h["content"]}]})
     contents.append({"role": "user", "parts": [{"text": message}]})
 
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{GEMINI_MODEL}:streamGenerateContent?alt=sse&key={GEMINI_API_KEY}"
-    )
+    url = gemini_url(GEMINI_MODEL, "streamGenerateContent", sse=True)
     body = {
         "systemInstruction": {"parts": [{"text": system_instruction}]},
         "contents": contents,
@@ -777,7 +775,7 @@ async def chat_stream(payload: ChatStreamIn):
     async def generate():
         try:
             async with httpx.AsyncClient(timeout=60) as client:
-                async with client.stream("POST", url, headers={"Content-Type": "application/json"}, json=body) as resp:
+                async with client.stream("POST", url, headers=gemini_headers(GEMINI_API_KEY), json=body) as resp:
                     if resp.status_code != 200:
                         yield f"[Error Gemini: {resp.status_code}]"
                         return
