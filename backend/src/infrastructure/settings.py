@@ -18,6 +18,10 @@ PROVIDER_PREFIXES = {
 IGNORED_VARIABLES = frozenset({"GEMINI_RESPONSE_FORMAT"})
 
 
+# Providers whose model variable does not follow <PREFIX>_MODEL (GROQ_TTS_MODEL is the transcription model).
+MODEL_VARIABLES = {"groq": "GROQ_MODEL_LLM"}
+
+
 def _text(env: Mapping[str, str], name: str) -> Optional[str]:
     """Value of ``name``; blank counts as unset (the template ships every variable empty)."""
     if name in IGNORED_VARIABLES:
@@ -37,11 +41,11 @@ class ProviderConfig:
     response_format: Optional[str] = None
 
     @classmethod
-    def from_env(cls, prefix: str, env: Mapping[str, str]) -> "ProviderConfig":
+    def from_env(cls, prefix: str, env: Mapping[str, str], model_variable: Optional[str] = None) -> "ProviderConfig":
         return cls(
             api_key=_text(env, f"{prefix}_API_KEY") or "",
             api_url=_text(env, f"{prefix}_API_URL"),
-            model=_text(env, f"{prefix}_MODEL"),
+            model=_text(env, model_variable or f"{prefix}_MODEL"),
             response_format=_text(env, f"{prefix}_RESPONSE_FORMAT"),
         )
 
@@ -90,7 +94,8 @@ class Settings:
         return cls(
             # AI_PROVIDER takes precedence over the older USE_PROVIDER.
             ai_provider=_text(env, "AI_PROVIDER") or _text(env, "USE_PROVIDER") or d.ai_provider,
-            providers={name: ProviderConfig.from_env(prefix, env) for name, prefix in PROVIDER_PREFIXES.items()},
+            providers={name: ProviderConfig.from_env(prefix, env, MODEL_VARIABLES.get(name))
+                       for name, prefix in PROVIDER_PREFIXES.items()},
             groq_api_key=env.get("GROQ_API_KEY", d.groq_api_key),
             groq_model=env.get("GROQ_TTS_MODEL", d.groq_model),
             groq_transcription_url=_text(env, "GROQ_API_URL_TTS") or d.groq_transcription_url,

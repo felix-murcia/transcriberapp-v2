@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict
 
 from backend.src.domain.ports import AISummarizerPort, ChatPort
+from backend.src.infrastructure.ai.errors import ProviderConfigError  # noqa: F401  (re-exported)
 from backend.src.infrastructure.settings import Settings
 
 
@@ -52,6 +53,15 @@ def _register_builtin_providers() -> None:
     from backend.src.infrastructure.ai import gemini
 
     register_provider(AIProvider("gemini", summarizer=gemini.build_summarizer, chat=gemini.build_chat))
+
+    from backend.src.infrastructure.ai import openai_compatible
+
+    for name in openai_compatible.PROVIDER_NAMES:
+        register_provider(AIProvider(
+            name,
+            summarizer=lambda s, n=name: openai_compatible.build_summarizer(n, s),
+            chat=lambda s, n=name: openai_compatible.build_chat(n, s),
+        ))
 
 
 _register_builtin_providers()
