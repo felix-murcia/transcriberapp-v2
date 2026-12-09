@@ -67,7 +67,10 @@ class FakeHistory(TranscriptionHistoryPort):
     def finish_job(self, job_id, *, transcription_text, summary_output):
         self.rows[job_id][1].status = "completed"
 
-    def fail_job(self, job_id, error_message):
+    def restart_job(self, job_id):
+        self.rows[job_id][1].status = "processing"
+
+    def fail_job(self, job_id, error_message, transcription_text=None):
         self.rows[job_id][1].status = "failed"
 
     def list_messages(self, owner, job_id):

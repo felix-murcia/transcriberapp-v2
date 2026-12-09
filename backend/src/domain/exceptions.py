@@ -35,6 +35,14 @@ class TranscriptionError(DomainError):
     pass
 
 
+class SummarizationError(DomainError):
+    """The summary failed after a successful transcription: the transcription is kept so it is not paid for twice."""
+
+    def __init__(self, message: str, transcription_text: str | None = None):
+        super().__init__(message)
+        self.transcription_text = transcription_text
+
+
 class AuthenticationError(DomainError):
     """Raised when authentication fails."""
 

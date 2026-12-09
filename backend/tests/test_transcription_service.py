@@ -80,3 +80,49 @@ def test_process_audio_does_not_print(capsys):
     service, job, _, _ = run(ValidationResult())
     service.process_audio(job)
     assert capsys.readouterr().out == ""
+
+
+# --- a failed summary must not lose the (paid) transcription ---
+import pytest
+
+from backend.src.domain.exceptions import SummarizationError
+
+
+class _Reader:
+    def load(self, path):
+        class _Audio:
+            pass
+        audio = _Audio()
+        audio.path = path
+        return audio
+
+
+class _Validator:
+    def validate(self, path):
+        class _Ok:
+            valid = True
+        return _Ok()
+
+
+class _Transcriber:
+    def transcribe(self, path):
+        return "texto transcrito", {}
+
+
+class _FailingSummarizer:
+    def summarize(self, text, mode):
+        raise Exception("402 sin crédito")
+
+
+def test_failed_summary_raises_an_error_that_carries_the_transcription():
+    service = TranscriptionService(
+        file_reader=_Reader(), validator=_Validator(), transcriber=_Transcriber(),
+        summarizer=_FailingSummarizer(), formatter=FakeFormatter(), job_repo=FakeRepo(),
+    )
+    job = TranscriptionJob(job_id="j", audio_filename="a.mp3", audio_path="/a.mp3", mode="resumen", email=None)
+
+    with pytest.raises(SummarizationError) as info:
+        service.process_audio(job)
+
+    assert info.value.transcription_text == "texto transcrito"
+    assert "402 sin crédito" in str(info.value)
