@@ -1,5 +1,6 @@
 """Web layer - FastAPI application with REST API endpoints."""
 
+import functools
 import logging
 from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException, BackgroundTasks, Request, Depends
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -24,7 +25,6 @@ from backend.src.application.use_cases import ProcessAudioUseCase, ProcessTextUs
 from backend.src.infrastructure.email.system_email_sender import send_transcription_email
 from backend.src.infrastructure.dependency_injection import (
     create_transcription_service,
-    get_background_tasks_adapter,
 )
 from backend.src.infrastructure.ai.prompts import label_for
 from backend.src.infrastructure.ai.gemini_api import gemini_headers, gemini_url
@@ -41,6 +41,12 @@ logger = logging.getLogger(__name__)
 DATABASE_URL = get_database_url()
 engine = get_engine()
 init_db()
+
+@functools.lru_cache(maxsize=1)
+def get_transcription_service():
+    """Composition root: adapters are wired once and shared (the service holds no per-request state)."""
+    return create_transcription_service()
+
 
 def get_db():
     return get_session()
@@ -140,7 +146,7 @@ async def process_audio(
             f.write(contents)
 
         # Create use case and execute
-        transcription_service = create_transcription_service()
+        transcription_service = get_transcription_service()
         use_case = ProcessAudioUseCase(transcription_service)
 
         result = use_case.execute(
@@ -214,7 +220,7 @@ async def process_text(payload: ProcessTextIn):
         if not text:
             raise HTTPException(status_code=400, detail="No text provided")
 
-        transcription_service = create_transcription_service()
+        transcription_service = get_transcription_service()
         use_case = ProcessTextUseCase(transcription_service)
 
         result = use_case.execute(
@@ -458,7 +464,7 @@ def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: st
         if not audio_path:
             raise Exception(f"Audio file not found: {nombre}")
 
-        transcription_service = create_transcription_service()
+        transcription_service = get_transcription_service()
         use_case = ProcessAudioUseCase(transcription_service)
         result = use_case.execute(audio_path=str(audio_path), mode=modo, email=email, job_id=job_id)
 
