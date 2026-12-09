@@ -126,20 +126,26 @@ class TranscriptionService:
             self._update_job_status(job, error=str(e))
             raise
 
-    def process_text(self, job: TranscriptionJob, text: str) -> ProcessingResult:
-        """Process existing text through the summarization pipeline."""
+    def process_text(
+        self, job: TranscriptionJob, text: str, save_files: bool | None = None
+    ) -> ProcessingResult:
+        """Process existing text through the summarization pipeline.
+
+        ``save_files`` overrides the service default for this call only.
+        """
+        save = self.save_files if save_files is None else save_files
         try:
             job.status = "processing"
             self._update_job_status(job)
 
-            if self.save_files:
+            if save:
                 self.formatter.save_transcription(job.job_id, job.audio_filename, text)
 
             # Summarize with AI
             summary_output = self.summarizer.summarize(text, job.mode)
             job.summary_output = summary_output
 
-            if self.save_files:
+            if save:
                 output_path = self.formatter.save_output(
                     job.job_id, job.audio_filename, summary_output, job.mode
                 )
