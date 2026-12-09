@@ -1,6 +1,8 @@
 """Validation of client-supplied values used to build upload paths."""
 
+import hashlib
 import re
+from pathlib import Path
 
 from fastapi import HTTPException
 
@@ -29,3 +31,10 @@ def safe_audio_stem(nombre: str) -> str:
         name = name.rsplit(".", 1)[0]
     name = _UNSAFE_NAME_CHARS.sub("_", name).strip(" .")
     return name or "audio"
+
+
+def upload_dir_for(base_dir, user: dict, upload_id: str) -> Path:
+    """Directory of an upload, namespaced per user so uploads cannot be shared or hijacked."""
+    owner = user.get("email") or str(user.get("sub", ""))
+    owner_key = hashlib.sha256(owner.encode()).hexdigest()[:16]
+    return Path(base_dir) / owner_key / validate_upload_id(upload_id)

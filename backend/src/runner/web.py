@@ -13,7 +13,7 @@ from datetime import datetime
 
 from backend.src.web.auth.routes import router as auth_router
 from backend.src.web.auth.dependencies import require_user
-from backend.src.web.uploads import normalize_extension, safe_audio_stem, validate_upload_id
+from backend.src.web.uploads import normalize_extension, safe_audio_stem, upload_dir_for
 
 from backend.src.application.use_cases import ProcessAudioUseCase, ProcessTextUseCase
 from backend.src.infrastructure.email.system_email_sender import send_transcription_email
@@ -290,6 +290,7 @@ async def upload_chunk(
     modo: str = Form(...),
     email: str = Form(default=None),
     extension: str = Form(...),
+    user: dict = Depends(require_user),
 ):
     """
     Upload a chunk of an audio file for large file support.
@@ -307,10 +308,8 @@ async def upload_chunk(
     Returns:
         JSON with upload status
     """
-    validate_upload_id(uploadId)
     extension = normalize_extension(extension)
-    uploads_temp_dir = Path(UPLOADS_TEMP_DIR)
-    upload_dir = uploads_temp_dir / uploadId
+    upload_dir = upload_dir_for(UPLOADS_TEMP_DIR, user, uploadId)
     upload_dir.mkdir(parents=True, exist_ok=True)
 
     # Save metadata on first chunk (values are single-line to keep the format unambiguous)
@@ -348,9 +347,7 @@ async def upload_complete(
     Returns:
         JSON with processing status and job_id
     """
-    validate_upload_id(uploadId)
-    uploads_temp_dir = Path(UPLOADS_TEMP_DIR)
-    upload_dir = uploads_temp_dir / uploadId
+    upload_dir = upload_dir_for(UPLOADS_TEMP_DIR, user, uploadId)
 
     if not upload_dir.exists():
         raise HTTPException(status_code=404, detail="Upload no encontrado")
@@ -417,7 +414,7 @@ async def upload_complete(
 
 
 @_api.post("/api/upload-cancel")
-async def upload_cancel(uploadId: str = Form(...)):
+async def upload_cancel(uploadId: str = Form(...), user: dict = Depends(require_user)):
     """
     Cancel a chunked upload session.
 
@@ -427,9 +424,7 @@ async def upload_cancel(uploadId: str = Form(...)):
     Returns:
         JSON with cancellation status
     """
-    validate_upload_id(uploadId)
-    uploads_temp_dir = Path(UPLOADS_TEMP_DIR)
-    upload_dir = uploads_temp_dir / uploadId
+    upload_dir = upload_dir_for(UPLOADS_TEMP_DIR, user, uploadId)
 
     if not upload_dir.exists():
         raise HTTPException(status_code=404, detail="Upload no encontrado")

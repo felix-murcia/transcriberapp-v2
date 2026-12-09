@@ -86,3 +86,36 @@ def test_nombre_cannot_inject_metadata_lines(env):
     env.client.post("/api/upload-complete", data={"uploadId": "up-1"})
     assert env.jobs[0]["modo"] == "resumen"
     assert env.jobs[0]["email"] is None
+
+
+def other_user_client(env):
+    other = TestClient(env.client.app)
+    other.cookies.set("session", create_session_token({"sub": "2", "email": "b@b.c", "username": "b"}, SECRET))
+    return other
+
+
+def test_other_user_cannot_complete_someone_elses_upload(env):
+    send_chunk(env)
+    other = other_user_client(env)
+    assert other.post("/api/upload-complete", data={"uploadId": "up-1"}).status_code == 404
+    assert env.client.post("/api/upload-complete", data={"uploadId": "up-1"}).status_code == 200
+
+
+def test_other_user_cannot_cancel_someone_elses_upload(env):
+    send_chunk(env)
+    other = other_user_client(env)
+    assert other.post("/api/upload-cancel", data={"uploadId": "up-1"}).status_code == 404
+    assert env.client.post("/api/upload-cancel", data={"uploadId": "up-1"}).status_code == 200
+
+
+def test_other_user_chunks_with_same_upload_id_do_not_mix(env):
+    send_chunk(env)
+    other = other_user_client(env)
+    other.post(
+        "/api/upload-chunk",
+        data={"chunkIndex": "1", "totalChunks": "2", "uploadId": "up-1",
+              "nombre": "x", "modo": "resumen", "extension": "mp3"},
+        files={"chunk": ("chunk_1", b"intruso")},
+    )
+    env.client.post("/api/upload-complete", data={"uploadId": "up-1"})
+    assert (env.root / "audios" / "reunion.mp3").read_bytes() == b"audio-bytes"
