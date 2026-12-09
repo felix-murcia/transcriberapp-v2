@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { marked } from 'marked'
+import Icon from './Icon'
 
 interface Message {
   role: 'user' | 'assistant'
@@ -110,7 +111,7 @@ export default function ChatPanel({ isOpen, onClose, transcription, summaries, j
     <div className={`chat-panel ${isOpen ? 'open' : ''}`}>
       <div className="chat-header">
         <span>Agente IA</span>
-        <button className="btn-close" onClick={onClose}>✕</button>
+        <button className="btn-close" onClick={onClose} aria-label="Cerrar chat"><Icon name="x" /></button>
       </div>
       <div className="chat-messages">
         {messages.length === 0 && (
@@ -138,7 +139,8 @@ export default function ChatPanel({ isOpen, onClose, transcription, summaries, j
           disabled={isStreaming}
         />
         <button className="btn btn-primary" onClick={handleSend} disabled={isStreaming || !input.trim()}>
-          {isStreaming ? '…' : 'Enviar'}
+          {isStreaming ? <Icon name="loader" spin /> : <Icon name="send" />}
+          Enviar
         </button>
       </div>
     </div>

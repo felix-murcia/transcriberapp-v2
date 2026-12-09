@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { marked } from 'marked'
+import Icon from './Icon'
 
 const MODE_LABELS: Record<string, string> = {
   default: 'Resumen',
@@ -40,8 +41,8 @@ function CopyButton({ text }: { text: string }) {
   }
 
   return (
-    <button className="result-action-btn" title="Copiar texto" onClick={handleCopy}>
-      {copied ? '✅' : '📋'}
+    <button className="result-action-btn" title="Copiar texto" aria-label="Copiar texto" onClick={handleCopy}>
+      <Icon name={copied ? 'check' : 'copy'} size={16} />
     </button>
   )
 }
@@ -59,8 +60,8 @@ function PrintButton({ content }: { content: string }) {
   }
 
   return (
-    <button className="result-action-btn" title="Imprimir" onClick={handlePrint}>
-      🖨️
+    <button className="result-action-btn" title="Imprimir" aria-label="Imprimir" onClick={handlePrint}>
+      <Icon name="printer" size={16} />
     </button>
   )
 }
