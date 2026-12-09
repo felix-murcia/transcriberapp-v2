@@ -2,17 +2,13 @@
 
 import functools
 import logging
-from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException, BackgroundTasks, Request, Depends
+from fastapi import FastAPI, APIRouter, UploadFile, File, Form, HTTPException, BackgroundTasks, Depends
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 import os
 import shutil
-import json
-import httpx
-import requests
 from uuid import uuid4
-from datetime import datetime
 
 from backend.src.web.auth.routes import router as auth_router
 from backend.src.web.auth.dependencies import require_user
@@ -22,6 +18,8 @@ from backend.src.web.schemas import (
 from backend.src.web.uploads import normalize_extension, safe_audio_stem, upload_dir_for
 
 from backend.src.application.audio_jobs import AudioJobService
+from backend.src.application.chat import ChatService
+from backend.src.infrastructure.ai.gemini_chat import GeminiChat
 from backend.src.application.history import TranscriptionHistoryService
 from backend.src.domain.exceptions import InvalidRequestError, JobNotFoundError
 from backend.src.infrastructure.persistence.history import SQLAlchemyTranscriptionHistory
@@ -31,8 +29,6 @@ from backend.src.infrastructure.storage.audio_library import LocalAudioLibrary
 from backend.src.infrastructure.dependency_injection import (
     create_transcription_service,
 )
-from backend.src.infrastructure.ai.prompts import label_for
-from backend.src.infrastructure.ai.gemini_api import gemini_headers, gemini_url
 from backend.src.infrastructure.persistence.migrations import migrate_legacy_summaries
 from backend.src.infrastructure.persistence import get_database_url, get_engine, get_session, init_db
 
@@ -550,98 +546,17 @@ def get_conversation(job_id: str, user: dict = Depends(require_user)):
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("USE_MODEL", "gemini-2.5-flash-lite")
 
-def _build_system_instruction(transcription: str, summaries: dict) -> str:
-    parts = [
-        "Eres un asistente experto en análisis de contenido de audio.",
-        "Tu función es responder preguntas sobre una transcripción y los resúmenes que se han generado a partir de ella.",
-        "",
-        "REGLAS ESTRICTAS:",
-        "- Responde SIEMPRE basándote exclusivamente en el contenido proporcionado a continuación.",
-        "- Si el usuario pregunta por un modo concreto (técnico, ejecutivo, bullet, etc.), trabaja con ese resumen específico.",
-        "- Si pregunta por la transcripción, trabaja con el texto original.",
-        "- Si la pregunta es ambigua, usa todos los contextos disponibles y aclara de cuál extraes la respuesta.",
-        "- No inventes ni añadas información que no esté en el contexto.",
-        "- Sé preciso, directo y útil. Evita respuestas vagas o genéricas.",
-        "- Responde en el mismo idioma que el usuario.",
-        "",
-        "═" * 60,
-        "CONTENIDO DE REFERENCIA",
-        "═" * 60,
-    ]
-
-    if transcription:
-        parts += ["", "TRANSCRIPCIÓN COMPLETA:", "─" * 40, transcription]
-
-    if summaries:
-        parts += ["", "RESÚMENES GENERADOS:", "─" * 40]
-        for mode, summary in summaries.items():
-            if summary:
-                label = label_for(mode)
-                parts += [f"\n## {label}:", summary]
-
-    parts += ["", "═" * 60]
-    return "\n".join(parts)
+@functools.lru_cache(maxsize=1)
+def get_chat_service() -> ChatService:
+    return ChatService(GeminiChat(api_key=GEMINI_API_KEY, model=GEMINI_MODEL))
 
 
 @_api.post("/api/chat/stream")
 async def chat_stream(payload: ChatStreamIn):
-    """Stream a chat response from Gemini given transcription context."""
-    message = payload.message or ""
-    transcription = payload.transcription or ""
-    summaries = payload.summaries or {}
-    history = payload.history or []
-
-    if not message:
-        raise HTTPException(status_code=400, detail="message is required")
-
-    system_instruction = _build_system_instruction(transcription, summaries)
-
-    # Build conversation history (exclude current message, it's in `message`)
-    contents = []
-    for h in history[:-1]:
-        role = "model" if h["role"] == "assistant" else "user"
-        contents.append({"role": role, "parts": [{"text": h["content"]}]})
-    contents.append({"role": "user", "parts": [{"text": message}]})
-
-    url = gemini_url(GEMINI_MODEL, "streamGenerateContent", sse=True)
-    body = {
-        "systemInstruction": {"parts": [{"text": system_instruction}]},
-        "contents": contents,
-        "generationConfig": {"temperature": 0.4, "maxOutputTokens": 4096},
-    }
-
-    async def generate():
-        try:
-            async with httpx.AsyncClient(timeout=60) as client:
-                async with client.stream("POST", url, headers=gemini_headers(GEMINI_API_KEY), json=body) as resp:
-                    if resp.status_code != 200:
-                        yield f"[Error Gemini: {resp.status_code}]"
-                        return
-                    async for line in resp.aiter_lines():
-                        if not line.startswith("data: "):
-                            continue
-                        data_str = line[6:]
-                        if data_str == "[DONE]":
-                            break
-                        try:
-                            data = json.loads(data_str)
-                            text = (
-                                data.get("candidates", [{}])[0]
-                                .get("content", {})
-                                .get("parts", [{}])[0]
-                                .get("text", "")
-                            )
-                            if text:
-                                yield text
-                        except (ValueError, KeyError, IndexError, AttributeError):
-                            logger.debug("Línea SSE de Gemini no interpretable")
-        except Exception:
-            # str(e) puede incluir la URL con la clave de API: no se expone al cliente.
-            logger.exception("Fallo en el streaming del chat")
-            yield "\n[Error: no se pudo completar la respuesta]"
-
+    """Stream a chat response about a transcription."""
+    chunks = get_chat_service().stream(payload.message, payload.transcription, payload.summaries, payload.history)
     return StreamingResponse(
-        generate(),
+        chunks,
         media_type="text/plain",
         headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
     )
