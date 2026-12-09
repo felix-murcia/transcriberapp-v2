@@ -48,6 +48,12 @@ class TranscriptionHistoryService:
     def find(self, owner: str, job_id: str) -> Optional[TranscriptionRecord]:
         return self.history.get(owner, job_id)
 
+    def recover_interrupted_jobs(self) -> int:
+        """Jobs run inside the server process, so a restart leaves them unfinished forever: fail them."""
+        return self.history.fail_unfinished_jobs(
+            "El servidor se reinició mientras se procesaba este trabajo. Vuelve a enviarlo."
+        )
+
     def rename(self, owner: str, job_id: str, new_name: str) -> None:
         new_name = (new_name or "").strip()
         if not new_name:

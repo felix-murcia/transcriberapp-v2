@@ -1,8 +1,10 @@
 """SQLAlchemy adapter for the transcription history port."""
 from typing import Callable, List, Optional
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from backend.src.domain.clock import utc_now
 from backend.src.domain.entities import ConversationMessage, TranscriptionRecord
 from backend.src.domain.ports import TranscriptionHistoryPort
 from backend.src.infrastructure.persistence.models import Transcription
@@ -154,6 +156,16 @@ class SQLAlchemyTranscriptionHistory(TranscriptionHistoryPort):
         with self._session_factory() as session:
             TranscriptionRepository(session).update_status(job_id, "failed", error_message=error_message, **extra)
             session.commit()
+
+    def fail_unfinished_jobs(self, error_message):
+        with self._session_factory() as session:
+            result = session.execute(
+                update(Transcription)
+                .where(Transcription.status.in_(("pending", "processing")))
+                .values(status="failed", error_message=error_message, completed_at=utc_now())
+            )
+            session.commit()
+            return result.rowcount
 
     def list_messages(self, owner, job_id) -> Optional[List[ConversationMessage]]:
         with self._session_factory() as session:
