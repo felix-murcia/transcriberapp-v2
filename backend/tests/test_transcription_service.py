@@ -8,10 +8,10 @@ class FakeFormatter:
     def __init__(self):
         self.saved = []
 
-    def save_transcription(self, job_id, audio_name, text):
+    def save_transcription(self, job_id, text):
         self.saved.append("transcription")
 
-    def save_output(self, job_id, audio_name, content, mode):
+    def save_output(self, job_id, content, mode):
         self.saved.append("output")
         return "/out.md"
 
