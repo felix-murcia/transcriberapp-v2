@@ -24,22 +24,22 @@ def test_upload_service_accepts_exactly_the_enum_modes():
 
 def test_settings_defaults():
     s = Settings.from_env({})
-    assert (s.gemini_model, s.groq_model, s.language) == ("gemini-2.5-flash-lite", "whisper-large-v3", "es")
+    assert (s.groq_model, s.language) == ("whisper-large-v3", "es")
     assert (s.max_upload_mb, s.max_chunk_mb, s.app_base_dir) == (500, 8, "/app")
-    assert s.gemini_api_key == "" and s.uploads_temp_dir == "/tmp/audios_chunks"
+    assert s.provider("gemini").api_key == "" and s.uploads_temp_dir == "/tmp/audios_chunks"
 
 
 def test_settings_read_from_the_given_mapping():
-    s = Settings.from_env({"GEMINI_API_KEY": "g", "GROQ_API_KEY": "q", "USE_MODEL": "m", "LANGUAGE": "en",
+    s = Settings.from_env({"GEMINI_API_KEY": "g", "GROQ_API_KEY": "q", "GEMINI_MODEL": "m", "LANGUAGE": "en",
                            "MAX_UPLOAD_MB": "1.5", "UPLOADS_TEMP_DIR": "/x", "APP_BASE_DIR": "/b"})
-    assert (s.gemini_api_key, s.groq_api_key, s.gemini_model, s.language) == ("g", "q", "m", "en")
+    assert (s.provider("gemini").api_key, s.groq_api_key, s.provider("gemini").model, s.language) == ("g", "q", "m", "en")
     assert (s.max_upload_mb, s.uploads_temp_dir, s.app_base_dir) == (1.5, "/x", "/b")
     assert s.max_upload_bytes == int(1.5 * 1024 * 1024)
 
 
 def test_service_is_built_from_injected_settings():
     from backend.src.infrastructure.dependency_injection import create_transcription_service
-    s = Settings.from_env({"GEMINI_API_KEY": "g", "GROQ_API_KEY": "q", "USE_MODEL": "m", "GROQ_TTS_MODEL": "w",
+    s = Settings.from_env({"GEMINI_API_KEY": "g", "GROQ_API_KEY": "q", "GEMINI_MODEL": "m", "GROQ_TTS_MODEL": "w",
                            "LANGUAGE": "fr", "APP_BASE_DIR": "/b"})
     service = create_transcription_service(s)
     assert (service.summarizer.api_key, service.summarizer.model) == ("g", "m")

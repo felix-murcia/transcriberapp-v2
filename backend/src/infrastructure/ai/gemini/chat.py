@@ -47,8 +47,9 @@ def _text_of(data) -> str:
 
 
 class GeminiChat(ChatPort):
-    def __init__(self, api_key, model, transport=None, timeout=60):
+    def __init__(self, api_key, model, transport=None, timeout=60, api_url=None, max_tokens=4096, temperature=0.4):
         self.api_key, self.model, self.transport, self.timeout = api_key, model, transport, timeout
+        self.api_url, self.max_tokens, self.temperature = api_url, max_tokens, temperature
 
     async def stream(self, message, transcription, summaries, history):
         contents = [
@@ -59,9 +60,9 @@ class GeminiChat(ChatPort):
         body = {
             "systemInstruction": {"parts": [{"text": build_system_instruction(transcription, summaries)}]},
             "contents": contents,
-            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 4096},
+            "generationConfig": {"temperature": self.temperature, "maxOutputTokens": self.max_tokens},
         }
-        url = gemini_url(self.model, "streamGenerateContent", sse=True)
+        url = gemini_url(self.model, "streamGenerateContent", sse=True, base_url=self.api_url)
         try:
             async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
                 async with client.stream("POST", url, headers=gemini_headers(self.api_key), json=body) as resp:
