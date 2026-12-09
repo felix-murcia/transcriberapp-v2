@@ -20,10 +20,6 @@ def runner(monkeypatch, tmp_path):
     return importlib.reload(web)
 
 
-def test_runner_uses_the_shared_engine(runner):
-    assert runner.engine is persistence.get_engine()
-
-
 def test_data_saved_through_api_is_visible_through_shared_session(runner):
     client = TestClient(runner.app)
     client.cookies.set("session", create_session_token({"sub": "1", "email": "a@b.c", "username": "a"}, SECRET))

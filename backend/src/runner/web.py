@@ -32,15 +32,12 @@ from backend.src.infrastructure.dependency_injection import (
     create_transcription_service,
 )
 from backend.src.infrastructure.persistence.migrations import migrate_legacy_summaries
-from backend.src.infrastructure.persistence import get_database_url, get_engine, get_session, init_db
+from backend.src.infrastructure.persistence import get_engine, get_session, init_db
 
-# --- Database setup (shared configuration: infrastructure.persistence) ---
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger(__name__)
 
-DATABASE_URL = get_database_url()
-engine = get_engine()
-init_db()
+init_db()  # composition root: schema exists before the first request
 
 @functools.lru_cache(maxsize=1)
 def get_transcription_service():
@@ -119,7 +116,7 @@ async def _invalid_request(_request, exc):
 
 @app.on_event("startup")
 def run_startup_migrations() -> None:
-    migrate_legacy_summaries(engine)
+    migrate_legacy_summaries(get_engine())
 
 # Add CORS middleware
 app.add_middleware(

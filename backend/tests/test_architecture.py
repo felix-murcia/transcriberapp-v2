@@ -41,3 +41,9 @@ def test_runner_does_not_touch_the_orm_or_repositories():
 
 def test_runner_does_not_do_file_or_process_io_itself():
     assert violations([SRC / "runner" / "web.py"], ["shutil", "subprocess", "httpx", "requests"]) == []
+
+
+def test_runner_holds_no_database_globals():
+    names = {t.id for n in ast.parse((SRC / "runner" / "web.py").read_text()).body
+             if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+    assert not names & {"engine", "DATABASE_URL", "SessionLocal"}

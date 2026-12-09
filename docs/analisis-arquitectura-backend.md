@@ -6,8 +6,8 @@ Método: lectura estática del código. No se ejecutó la aplicación ni la suit
 
 ## Estado de las correcciones
 
-Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, A1, C3, límite de tamaño de subida (`MAX_UPLOAD_MB`/`MAX_CHUNK_MB`, 413), CSRF (comprobación de Origin/Referer en peticiones no seguras; reutiliza `CORS_ALLOWED_ORIGINS`), A6, B1, B2, B3, B4, B5, B7, B8, M1, M5.
-Pendientes: M7 (la parte del ORM en el runner queda resuelta con A1), B6 (el `config.py` con `FFMPEG_API_URL` ya se borró; queda documentar que ffmpeg se invoca en local).
+Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, A1, C3, límite de tamaño de subida (`MAX_UPLOAD_MB`/`MAX_CHUNK_MB`, 413), CSRF (comprobación de Origin/Referer en peticiones no seguras; reutiliza `CORS_ALLOWED_ORIGINS`), A6, M7, B1, B2, B3, B4, B5, B6, B7, B8, M1, M5.
+Pendientes: ninguno de los hallazgos listados. Opcional: migrar a `Settings` lo que aún lee el entorno por su cuenta (base de datos, `job_status`, CORS, autenticación).
 
 ## Resumen ejecutivo
 
@@ -117,7 +117,7 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 - `process_audio_job` busca el audio por nombre probando extensiones (`:~486`): acoplamiento implícito entre el handler de subida y el job (el contrato es "un fichero con este nombre en `audios/`").
 - Riesgo de path traversal a revisar: `nombre` y `uploadId` llegan del cliente y se usan para construir rutas.
 
-### M7. Violaciones de DIP en infraestructura y runner — PARCIAL (tipado del caso de uso y `AudioFile` inmutable hechos; la dependencia del runner con ORM/engine queda para C3/A1)
+### ✅ M7. Violaciones de DIP en infraestructura y runner — RESUELTO (caso de uso tipado contra el puerto, `AudioFile` inmutable, el runner sin ORM ni globals de base de datos; lo vigila `test_architecture.py`)
 - `GetJobStatusUseCase.__init__(self, job_repo)` sin tipo: debe depender de `JobStatusRepositoryPort`.
 - `runner/web.py` depende de `SessionLocal`, `engine` y modelos ORM concretos.
 - `AudioFile` (value object de dominio) no es inmutable, ni `dataclass(frozen=True)`, y `validation_issues: List[str] | None` obliga a `__post_init__` para normalizar.
@@ -140,7 +140,7 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 | B3 ✅ | `payload: dict` sin esquema en endpoints (`process-text`, `transcriptions`, `conversations`, `chat/stream`): validación manual y sin documentación OpenAPI. Usar modelos Pydantic | `runner/web.py` |
 | B4 ✅ | Mensaje de error genérico enmascara la causa real y lanza `Exception` genérica en lugar de `TranscriptionError` (que ya existe en `domain/exceptions.py`) | `groq_audio_transcriber.py:95,99` |
 | B5 ✅ | `FFmpegAudioValidator` devuelve diccionarios de forma inconsistente (a veces sin `warnings`/`metadata`), parsea la salida de ffprobe línea a línea en vez de `-print_format json`, y repite `stat()`; método largo con constantes mágicas (3600, 500 MB, 1 KB) | `ffmpeg_audio_validator.py` |
-| B6 (parcial) | `FFmpegAudioValidator` e infraestructura ejecutan ffmpeg/ffprobe local mientras `config.FFMPEG_API_URL` apunta a un servicio ffmpeg externo: dos estrategias de media sin unificar | `config.py:26`, adaptadores |
+| ✅ B6 (resuelto: ffmpeg/ffprobe se invocan siempre en local; `FFMPEG_API_URL` eliminada de `.env.example`, README y CI) | `FFmpegAudioValidator` e infraestructura ejecutan ffmpeg/ffprobe local mientras `config.FFMPEG_API_URL` apunta a un servicio ffmpeg externo: dos estrategias de media sin unificar | `config.py:26`, adaptadores |
 | B7 ✅ | `audio_path.split("/")[-1]` en lugar de `Path.name` (no portable) | `use_cases.py:33` |
 | B8 ✅ | Importes dentro de funciones y a mitad de módulo (`import sqlalchemy as _sa`, `import httpx as _httpx`, `import json as _json`, `import bcrypt`), y constantes de configuración repartidas | `runner/web.py`, `auth/__init__.py` |
 
