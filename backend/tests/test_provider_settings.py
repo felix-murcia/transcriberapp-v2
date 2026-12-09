@@ -6,11 +6,10 @@ import pytest
 
 from backend.src.infrastructure.ai import providers
 from backend.src.infrastructure.ai.gemini import GeminiAISummarizer, GeminiChat
-from backend.src.infrastructure.ai.gemini.api import gemini_url
 from backend.src.infrastructure.settings import ProviderConfig, Settings
 
 GEMINI_ENV = {
-    "GEMINI_API_KEY": "k", "GEMINI_API_URL": "https://example.test/v1beta/models", "GEMINI_MODEL": "gemini-x",
+    "GEMINI_API_KEY": "k", "GEMINI_API_URL": "https://example.test/v1beta/openai/chat/completions", "GEMINI_MODEL": "gemini-x",
     "GEMINI_MAX_TOKENS": "1000", "GEMINI_TEMPERATURE": "0.7", "GEMINI_TOP_P": "0.5",
     "GEMINI_RESPONSE_FORMAT": "text", "GEMINI_TIMEOUT": "30",
 }
@@ -30,7 +29,7 @@ def test_provider_block_is_parsed_with_types():
     cfg = Settings.from_env(GEMINI_ENV).provider("gemini")
 
     assert cfg == ProviderConfig(
-        api_key="k", api_url="https://example.test/v1beta/models", model="gemini-x", max_tokens=1000,
+        api_key="k", api_url="https://example.test/v1beta/openai/chat/completions", model="gemini-x", max_tokens=1000,
         temperature=0.7, top_p=0.5, response_format="text", timeout=30.0,
     )
 
@@ -69,15 +68,14 @@ def test_gemini_summarizer_honours_the_provider_block():
     gen = json.loads(call.kwargs["data"])["generationConfig"]
     assert (gen["maxOutputTokens"], gen["temperature"], gen["topP"]) == (1000, 0.7, 0.5)
     assert call.kwargs["timeout"] == 30.0
-    assert call.args[0] == "https://example.test/v1beta/models/gemini-x:generateContent"
+    assert call.args[0] == "https://generativelanguage.googleapis.com/v1beta/models/gemini-x:generateContent"
 
 
 def test_gemini_chat_honours_the_provider_block():
     chat = providers.create_chat(Settings.from_env(GEMINI_ENV))
 
     assert isinstance(chat, GeminiChat)
-    assert (chat.model, chat.timeout, chat.max_tokens, chat.temperature, chat.api_url) == (
-        "gemini-x", 30.0, 1000, 0.7, "https://example.test/v1beta/models")
+    assert (chat.model, chat.timeout, chat.max_tokens, chat.temperature) == ("gemini-x", 30.0, 1000, 0.7)
 
 
 def test_defaults_apply_when_the_block_is_empty():
@@ -89,9 +87,11 @@ def test_defaults_apply_when_the_block_is_empty():
     assert (c.max_tokens, c.temperature, c.timeout) == (4096, 0.4, 60)
 
 
-@pytest.mark.parametrize("configured", [
-    "https://g.test/v1beta/models", "https://g.test/v1beta/models/", "https://g.test/v1beta",
-    "https://g.test/v1beta/models/gemini-x:generateContent",
-])
-def test_api_url_may_be_a_base_or_a_model_endpoint(configured):
-    assert gemini_url("m", "generateContent", base_url=configured) == "https://g.test/v1beta/models/m:generateContent"
+def test_an_openai_compatible_api_url_does_not_break_the_native_gemini_endpoint():
+    """ai-keys.env's GEMINI_API_URL points at the OpenAI-compatible endpoint; the native adapter must not build on it."""
+    env = {"GEMINI_API_KEY": "k", "GEMINI_MODEL": "m",
+           "GEMINI_API_URL": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"}
+    with patch("requests.post", return_value=Mock(status_code=200, json=lambda: OK)) as post:
+        providers.create_summarizer(Settings.from_env(env)).summarize("hola", "resumen")
+
+    assert post.call_args.args[0] == "https://generativelanguage.googleapis.com/v1beta/models/m:generateContent"

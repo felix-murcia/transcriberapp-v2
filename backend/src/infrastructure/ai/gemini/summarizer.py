@@ -17,11 +17,10 @@ DEFAULT_MODEL = "gemini-2.5-flash-lite"
 class GeminiAISummarizer(AISummarizerPort):
     """Google Gemini AI summarizer."""
 
-    def __init__(self, api_key: str = "", model: str = DEFAULT_MODEL, api_url: str = None,
+    def __init__(self, api_key: str = "", model: str = DEFAULT_MODEL,
                  max_tokens: int = 8192, temperature: float = 0.3, top_p: float = 1, timeout: float = 120):
         self.api_key = api_key
         self.model = model
-        self.api_url = api_url
         self.max_tokens, self.temperature, self.top_p, self.timeout = max_tokens, temperature, top_p, timeout
 
     def get_agent(self, mode: str):
@@ -45,7 +44,7 @@ class GeminiAISummarizer(AISummarizerPort):
         }
 
         response = requests.post(
-            gemini_url(self.model, "generateContent", base_url=self.api_url),
+            gemini_url(self.model, "generateContent"),
             headers=gemini_headers(self.api_key),
             data=json.dumps(request_data),
             timeout=self.timeout,
