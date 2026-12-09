@@ -734,7 +734,7 @@ def get_conversation(job_id: str, user: dict = Depends(require_user)):
 # Chat streaming endpoint
 # =============================================================================
 
-GEMINI_API_KEY = os.getenv("GOOGLE_API_KEY", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("USE_MODEL", "gemini-2.5-flash-lite")
 
 _MODE_LABELS = {
