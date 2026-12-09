@@ -15,13 +15,13 @@ AVAILABLE_MODES = [
     "comparative", "product_manager", "project_manager", "quality_assurance"
 ]
 
-GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 USE_MODEL = os.getenv("USE_MODEL", "gemini-2.5-flash-lite")
 LANGUAGE = os.getenv("LANGUAGE", "es")
 
-GROQ_API_URL = os.getenv("GROQ_API_URL")
-GROQ_MODEL_TRANSCRIBER = os.getenv("GROQ_MODEL_TRANSCRIBER")
+GROQ_API_URL_TTS = os.getenv("GROQ_API_URL_TTS")
+GROQ_TTS_MODEL = os.getenv("GROQ_TTS_MODEL")
 
 FFMPEG_API_URL = os.getenv("FFMPEG_API_URL", "http://ffmpeg-api-prod:8080")
 

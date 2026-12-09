@@ -94,7 +94,7 @@ cp .env.example .env.prod  # for production
 Edit both files and set at minimum:
 
 ```
-GOOGLE_API_KEY=<your-google-key>
+GEMINI_API_KEY=<your-google-key>
 GROQ_API_KEY=<your-groq-key>
 SECRET_KEY=<a-long-random-string>
 ```
@@ -170,10 +170,10 @@ All variables are loaded from `.env.dev` (dev compose) or `.env.prod` (prod comp
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `GOOGLE_API_KEY` | Yes | — | Google Generative AI API key used for Gemini summarization and streaming chat |
+| `GEMINI_API_KEY` | Yes | — | Google Generative AI API key used for Gemini summarization and streaming chat |
 | `GROQ_API_KEY` | Yes | — | Groq API key used for Whisper audio transcription |
-| `GROQ_API_URL` | No | `https://api.groq.com/openai/v1` | Base URL for the Groq API |
-| `GROQ_MODEL_TRANSCRIBER` | No | `whisper-large-v3` | Groq model identifier for transcription |
+| `GROQ_API_URL_TTS` | No | `https://api.groq.com/openai/v1` | Base URL for the Groq API |
+| `GROQ_TTS_MODEL` | No | `whisper-large-v3` | Groq model identifier for transcription |
 | `USE_MODEL` | No | `gemini-2.5-flash-lite` | Gemini model identifier for summarization and chat |
 | `LANGUAGE` | No | `es` | Language code passed to Groq Whisper (e.g. `en`, `es`) |
 | `FFMPEG_API_URL` | No | `http://ffmpeg-api:8080` | URL of a remote ffmpeg service (not used in current implementation; ffmpeg is invoked locally) |

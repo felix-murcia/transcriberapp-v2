@@ -22,7 +22,7 @@ class GroqAudioTranscriber(AudioTranscriberPort):
 
     def __init__(self, api_key: str = None):
         self.api_key = api_key or os.getenv("GROQ_API_KEY", "")
-        self.model = os.getenv("GROQ_MODEL_TRANSCRIBER", "whisper-large-v3")
+        self.model = os.getenv("GROQ_TTS_MODEL", "whisper-large-v3")
         self.base_url = "https://api.groq.com/openai/v1/audio/transcriptions"
         self.language = os.getenv("LANGUAGE", "es")
 

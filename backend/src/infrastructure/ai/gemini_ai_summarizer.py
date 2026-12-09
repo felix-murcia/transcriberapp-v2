@@ -469,7 +469,7 @@ class GeminiAISummarizer(AISummarizerPort):
     """Google Gemini AI summarizer."""
 
     def __init__(self, api_key: str = None):
-        self.api_key = api_key or os.getenv("GOOGLE_API_KEY", "")
+        self.api_key = api_key or os.getenv("GEMINI_API_KEY", "")
         self.model = os.getenv("USE_MODEL", "gemini-2.5-flash-lite")
 
     def get_agent(self, mode: str):

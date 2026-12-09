@@ -52,3 +52,5 @@ transcripts/
 CLAUDE.md
 .claude/
 .mcp.json
+.kilo/
+.config
