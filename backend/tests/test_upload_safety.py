@@ -1,0 +1,88 @@
+"""Chunked-upload endpoints must not be usable for path traversal (M6)."""
+import importlib
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.src.web.auth.session import create_session_token
+
+SECRET = "s" * 32
+
+
+@pytest.fixture
+def env(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    chunks = tmp_path / "work" / "chunks"
+    monkeypatch.setenv("SESSION_SECRET", SECRET)
+    monkeypatch.setenv("POSTGRES_URL", f"sqlite:///{tmp_path}/t.db")
+    monkeypatch.setenv("UPLOADS_TEMP_DIR", str(chunks))
+    from backend.src.runner import web
+    web = importlib.reload(web)
+    jobs = []
+    monkeypatch.setattr(web, "process_audio_job", lambda **kw: jobs.append(kw))
+    client = TestClient(web.app)
+    client.cookies.set("session", create_session_token({"sub": "1", "email": "a@b.c", "username": "a"}, SECRET))
+    return type("Env", (), {"client": client, "root": tmp_path, "chunks": chunks, "jobs": jobs})
+
+
+def send_chunk(env, upload_id="up-1", nombre="reunion", extension="mp3", modo="resumen"):
+    return env.client.post(
+        "/api/upload-chunk",
+        data={"chunkIndex": "0", "totalChunks": "1", "uploadId": upload_id,
+              "nombre": nombre, "modo": modo, "extension": extension},
+        files={"chunk": ("chunk_0", b"audio-bytes")},
+    )
+
+
+def test_valid_upload_flow_still_works(env):
+    assert send_chunk(env, upload_id="3f2b-uuid_1", nombre="reunión 1").status_code == 200
+    assert env.client.post("/api/upload-complete", data={"uploadId": "3f2b-uuid_1"}).status_code == 200
+    assert (env.root / "audios" / "reunión 1.mp3").read_bytes() == b"audio-bytes"
+    assert env.jobs[0]["nombre"] == "reunión 1"
+
+
+@pytest.mark.parametrize("bad_id", ["../escape", "..", "a/b", "a\\b", "", "x" * 65])
+def test_upload_chunk_rejects_unsafe_upload_id(env, bad_id):
+    assert send_chunk(env, upload_id=bad_id).status_code in (400, 404, 422)
+    assert not (env.root / "work" / "escape").exists()
+    assert not (env.root / "work" / "chunks" / ".." / "escape").exists()
+
+
+def test_upload_cancel_cannot_delete_directories_outside_uploads(env):
+    victim = env.root / "work" / "victim"
+    victim.mkdir(parents=True)
+    (victim / "keep.txt").write_text("x")
+    resp = env.client.post("/api/upload-cancel", data={"uploadId": "../victim"})
+    assert resp.status_code == 400
+    assert (victim / "keep.txt").exists()
+
+
+def test_upload_complete_rejects_unsafe_upload_id(env):
+    (env.root / "work" / "victim").mkdir(parents=True)
+    assert env.client.post("/api/upload-complete", data={"uploadId": "../victim"}).status_code == 400
+
+
+@pytest.mark.parametrize("bad_ext", ["../../evil", "exe", "mp3/../x", ""])
+def test_upload_chunk_rejects_unsupported_extension(env, bad_ext):
+    assert send_chunk(env, extension=bad_ext).status_code in (400, 422)
+
+
+def test_extension_is_normalised(env):
+    assert send_chunk(env, extension=".MP3").status_code == 200
+    env.client.post("/api/upload-complete", data={"uploadId": "up-1"})
+    assert (env.root / "audios" / "reunion.mp3").exists()
+
+
+def test_nombre_cannot_escape_audios_directory(env):
+    send_chunk(env, nombre="../../pwned.txt")
+    assert env.client.post("/api/upload-complete", data={"uploadId": "up-1"}).status_code == 200
+    assert (env.root / "audios" / "pwned.mp3").exists()
+    assert not (env.root.parent / "pwned.mp3").exists()
+    assert "/" not in env.jobs[0]["nombre"] and ".." not in env.jobs[0]["nombre"]
+
+
+def test_nombre_cannot_inject_metadata_lines(env):
+    send_chunk(env, nombre="x\nejecutivo\nvictim@example.com", modo="resumen")
+    env.client.post("/api/upload-complete", data={"uploadId": "up-1"})
+    assert env.jobs[0]["modo"] == "resumen"
+    assert env.jobs[0]["email"] is None

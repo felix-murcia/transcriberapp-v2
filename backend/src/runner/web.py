@@ -13,6 +13,7 @@ from datetime import datetime
 
 from backend.src.web.auth.routes import router as auth_router
 from backend.src.web.auth.dependencies import require_user
+from backend.src.web.uploads import normalize_extension, safe_audio_stem, validate_upload_id
 
 from backend.src.application.use_cases import ProcessAudioUseCase, ProcessTextUseCase
 from backend.src.infrastructure.email.system_email_sender import send_transcription_email
@@ -306,14 +307,17 @@ async def upload_chunk(
     Returns:
         JSON with upload status
     """
+    validate_upload_id(uploadId)
+    extension = normalize_extension(extension)
     uploads_temp_dir = Path(UPLOADS_TEMP_DIR)
     upload_dir = uploads_temp_dir / uploadId
     upload_dir.mkdir(parents=True, exist_ok=True)
 
-    # Save metadata on first chunk
+    # Save metadata on first chunk (values are single-line to keep the format unambiguous)
     if chunkIndex == 0:
+        one_line = lambda v: " ".join((v or "").split())
         (upload_dir / "metadata.txt").write_text(
-            f"{extension}\n{nombre}\n{modo}\n{email or ''}\n{totalChunks}"
+            f"{extension}\n{safe_audio_stem(nombre)}\n{one_line(modo)}\n{one_line(email)}\n{totalChunks}"
         )
 
     # Save chunk
@@ -344,6 +348,7 @@ async def upload_complete(
     Returns:
         JSON with processing status and job_id
     """
+    validate_upload_id(uploadId)
     uploads_temp_dir = Path(UPLOADS_TEMP_DIR)
     upload_dir = uploads_temp_dir / uploadId
 
@@ -356,7 +361,7 @@ async def upload_complete(
         raise HTTPException(status_code=400, detail="Metadata no encontrada")
 
     metadata = metadata_path.read_text().strip().split("\n")
-    extension = metadata[0] if len(metadata) > 0 else "webm"
+    extension = normalize_extension(metadata[0] if len(metadata) > 0 else "webm")
     nombre = metadata[1] if len(metadata) > 1 else uploadId
     modo = metadata[2] if len(metadata) > 2 else "resumen"
     email = metadata[3] if len(metadata) > 3 and metadata[3] else None
@@ -380,9 +385,7 @@ async def upload_complete(
     audios_dir = Path("audios")
     audios_dir.mkdir(exist_ok=True)
 
-    safe_name = nombre.lower()
-    if '.' in safe_name:
-        safe_name = safe_name.rsplit('.', 1)[0]
+    safe_name = safe_audio_stem(nombre)
     audio_path = audios_dir / f"{safe_name}.{extension}"
 
     with audio_path.open("wb") as outfile:
@@ -424,6 +427,7 @@ async def upload_cancel(uploadId: str = Form(...)):
     Returns:
         JSON with cancellation status
     """
+    validate_upload_id(uploadId)
     uploads_temp_dir = Path(UPLOADS_TEMP_DIR)
     upload_dir = uploads_temp_dir / uploadId
 
