@@ -1,4 +1,4 @@
-"""Registry of AI providers: USE_PROVIDER picks one, no other code names a vendor.
+"""Registry of AI providers: AI_PROVIDER (or USE_PROVIDER) picks one, no other code names a vendor.
 
 Adding a provider = a package under ``ai/`` with its summarizer and chat adapters,
 plus one ``register_provider`` line in ``_register_builtin_providers``.
@@ -36,7 +36,7 @@ def get_provider(name: str) -> AIProvider:
     key = (name or "").strip().lower()
     if key not in _PROVIDERS:
         available = ", ".join(sorted(_PROVIDERS))
-        raise UnknownProviderError(f"Proveedor de IA desconocido: '{name}' (USE_PROVIDER). Disponibles: {available}")
+        raise UnknownProviderError(f"Proveedor de IA desconocido: '{name}' (AI_PROVIDER / USE_PROVIDER). Disponibles: {available}")
     return _PROVIDERS[key]
 
 
@@ -49,13 +49,9 @@ def create_chat(settings: Settings) -> ChatPort:
 
 
 def _register_builtin_providers() -> None:
-    from backend.src.infrastructure.ai.gemini import GeminiAISummarizer, GeminiChat
+    from backend.src.infrastructure.ai import gemini
 
-    register_provider(AIProvider(
-        "gemini",
-        summarizer=lambda s: GeminiAISummarizer(s.gemini_api_key, s.gemini_model),
-        chat=lambda s: GeminiChat(api_key=s.gemini_api_key, model=s.gemini_model),
-    ))
+    register_provider(AIProvider("gemini", summarizer=gemini.build_summarizer, chat=gemini.build_chat))
 
 
 _register_builtin_providers()

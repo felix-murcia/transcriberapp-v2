@@ -7,7 +7,7 @@ import pytest
 from backend.src.domain.ports import AISummarizerPort, ChatPort
 from backend.src.infrastructure.ai import providers
 from backend.src.infrastructure.ai.gemini import GeminiAISummarizer, GeminiChat
-from backend.src.infrastructure.settings import Settings
+from backend.src.infrastructure.settings import ProviderConfig, Settings
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 
@@ -45,7 +45,7 @@ def test_settings_read_the_provider_from_use_provider_and_default_to_gemini():
 
 
 def test_gemini_is_built_with_its_own_key_and_model():
-    s = Settings(ai_provider="gemini", gemini_api_key="k", gemini_model="m")
+    s = Settings(ai_provider="gemini", providers={"gemini": ProviderConfig(api_key="k", model="m")})
 
     summarizer, chat = providers.create_summarizer(s), providers.create_chat(s)
 

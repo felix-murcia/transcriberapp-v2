@@ -1,16 +1,63 @@
 """Application configuration, read once from the environment and injected into adapters."""
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
 MB = 1024 * 1024
+
+# Variable prefix of each provider block in ai-keys.env (<PREFIX>_API_KEY, <PREFIX>_MODEL, ...).
+PROVIDER_PREFIXES = {
+    "gemini": "GEMINI", "groq": "GROQ", "openrouter": "OPENROUTER",
+    "nvidia": "NVIDIA", "opencode": "OPENCODE", "kilo": "KILOCODE",
+}
+
+
+def _text(env: Mapping[str, str], name: str) -> Optional[str]:
+    """Value of ``name``; blank counts as unset (the template ships every variable empty)."""
+    value = (env.get(name) or "").strip()
+    return value or None
+
+
+def _number(env: Mapping[str, str], name: str, kind):
+    value = _text(env, name)
+    if value is None:
+        return None
+    try:
+        return kind(value)
+    except ValueError:
+        raise ValueError(f"{name} debe ser numérico, no '{value}'") from None
+
+
+@dataclass(frozen=True)
+class ProviderConfig:
+    """Standard parameters of an AI provider block; ``None`` means "use the adapter's default"."""
+    api_key: str = ""
+    api_url: Optional[str] = None
+    model: Optional[str] = None
+    max_tokens: Optional[int] = None
+    temperature: Optional[float] = None
+    top_p: Optional[float] = None
+    response_format: Optional[str] = None
+    timeout: Optional[float] = None
+
+    @classmethod
+    def from_env(cls, prefix: str, env: Mapping[str, str]) -> "ProviderConfig":
+        return cls(
+            api_key=_text(env, f"{prefix}_API_KEY") or "",
+            api_url=_text(env, f"{prefix}_API_URL"),
+            model=_text(env, f"{prefix}_MODEL"),
+            max_tokens=_number(env, f"{prefix}_MAX_TOKENS", int),
+            temperature=_number(env, f"{prefix}_TEMPERATURE", float),
+            top_p=_number(env, f"{prefix}_TOP_P", float),
+            response_format=_text(env, f"{prefix}_RESPONSE_FORMAT"),
+            timeout=_number(env, f"{prefix}_TIMEOUT", float),
+        )
 
 
 @dataclass(frozen=True)
 class Settings:
     ai_provider: str = "gemini"
-    gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash-lite"
+    providers: Mapping[str, ProviderConfig] = field(default_factory=dict)
     groq_api_key: str = ""
     groq_model: str = "whisper-large-v3"
     language: str = "es"
@@ -32,6 +79,9 @@ class Settings:
     oauth2_token_endpoint: str = "/oauth2/token"
     oauth2_userinfo_endpoint: str = "/userinfo"
 
+    def provider(self, name: str) -> ProviderConfig:
+        return self.providers.get((name or "").strip().lower(), ProviderConfig())
+
     @property
     def max_upload_bytes(self) -> int:
         return int(self.max_upload_mb * MB)
@@ -45,9 +95,9 @@ class Settings:
         env = os.environ if env is None else env
         d = cls()
         return cls(
-            ai_provider=env.get("USE_PROVIDER", d.ai_provider),
-            gemini_api_key=env.get("GEMINI_API_KEY", d.gemini_api_key),
-            gemini_model=env.get("USE_MODEL", d.gemini_model),
+            # AI_PROVIDER takes precedence over the older USE_PROVIDER.
+            ai_provider=_text(env, "AI_PROVIDER") or _text(env, "USE_PROVIDER") or d.ai_provider,
+            providers={name: ProviderConfig.from_env(prefix, env) for name, prefix in PROVIDER_PREFIXES.items()},
             groq_api_key=env.get("GROQ_API_KEY", d.groq_api_key),
             groq_model=env.get("GROQ_TTS_MODEL", d.groq_model),
             language=env.get("LANGUAGE", d.language),
