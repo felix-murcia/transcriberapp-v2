@@ -12,8 +12,15 @@ PROVIDER_PREFIXES = {
 }
 
 
+# Fixed by the application, whatever ai-keys.env says: Groq's timeout is meant for LLM calls (transcribing
+# long audios needs far more) and Gemini's response format would force JSON on Markdown summaries.
+IGNORED_VARIABLES = frozenset({"GROQ_TIMEOUT", "GEMINI_RESPONSE_FORMAT"})
+
+
 def _text(env: Mapping[str, str], name: str) -> Optional[str]:
     """Value of ``name``; blank counts as unset (the template ships every variable empty)."""
+    if name in IGNORED_VARIABLES:
+        return None
     value = (env.get(name) or "").strip()
     return value or None
 
