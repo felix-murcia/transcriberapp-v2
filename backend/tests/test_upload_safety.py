@@ -22,7 +22,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(web, "process_audio_job", lambda **kw: jobs.append(kw))
     client = TestClient(web.app)
     client.cookies.set("session", create_session_token({"sub": "1", "email": "a@b.c", "username": "a"}, SECRET))
-    return type("Env", (), {"client": client, "root": tmp_path, "chunks": chunks, "jobs": jobs})
+    return type("Env", (), {"web": web, "client": client, "root": tmp_path, "chunks": chunks, "jobs": jobs})
 
 
 def send_chunk(env, upload_id="up-1", nombre="reunion", extension="mp3", modo="resumen"):
@@ -119,3 +119,14 @@ def test_other_user_chunks_with_same_upload_id_do_not_mix(env):
     )
     env.client.post("/api/upload-complete", data={"uploadId": "up-1"})
     assert (env.root / "audios" / "reunion.mp3").read_bytes() == b"audio-bytes"
+
+
+def test_oversized_chunk_gets_413(env, monkeypatch):
+    monkeypatch.setenv("MAX_CHUNK_MB", "0")
+    assert send_chunk(env, upload_id="big").status_code == 413
+
+
+def test_oversized_process_audio_gets_413(env, monkeypatch):
+    monkeypatch.setenv("MAX_UPLOAD_MB", "0")
+    resp = env.client.post("/api/process-audio", data={"mode": "resumen"}, files={"file": ("a.mp3", b"abc")})
+    assert resp.status_code == 413

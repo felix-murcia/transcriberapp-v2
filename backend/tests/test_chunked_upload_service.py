@@ -2,7 +2,7 @@
 import pytest
 
 from backend.src.application.uploads import ChunkedUploadService
-from backend.src.domain.exceptions import InvalidRequestError, UploadNotFoundError
+from backend.src.domain.exceptions import InvalidRequestError, PayloadTooLargeError, UploadNotFoundError
 
 
 class FakeStore:
@@ -20,6 +20,9 @@ class FakeStore:
 
     def get_metadata(self, owner, upload_id):
         return self.meta.get((owner, upload_id))
+
+    def stored_bytes(self, owner, upload_id):
+        return sum(len(d) for d in self.chunks.get((owner, upload_id), {}).values())
 
     def chunk_count(self, owner, upload_id):
         return len(self.chunks.get((owner, upload_id), {}))
@@ -99,3 +102,36 @@ def test_cancel_discards(svc):
     first_chunk(svc)
     svc.cancel("ana", "up-1")
     assert svc.store.discarded == [("ana", "up-1")]
+
+
+# --- size limits ---
+def limited(max_chunk=10, max_total=25):
+    return ChunkedUploadService(FakeStore(), max_chunk_bytes=max_chunk, max_total_bytes=max_total)
+
+
+def test_chunk_over_the_per_chunk_limit_is_rejected_and_not_stored():
+    svc = limited()
+    with pytest.raises(PayloadTooLargeError):
+        first_chunk(svc, data=b"x" * 11)
+    assert not svc.store.exists("ana", "up-1")
+
+
+def test_upload_exceeding_total_limit_is_rejected_and_discarded():
+    svc = limited()
+    first_chunk(svc, index=0, total=3, data=b"x" * 10)
+    first_chunk(svc, index=1, total=3, data=b"x" * 10)
+    with pytest.raises(PayloadTooLargeError):
+        first_chunk(svc, index=2, total=3, data=b"x" * 6)
+    assert svc.store.discarded == [("ana", "up-1")]
+
+
+def test_replaying_the_same_chunk_index_does_not_inflate_the_total():
+    svc = limited()
+    for _ in range(5):
+        first_chunk(svc, index=0, total=1, data=b"x" * 10)  # same slot overwritten
+
+
+@pytest.mark.parametrize("index,total", [(-1, 3), (3, 3), (0, 0), (0, 10_000)])
+def test_rejects_inconsistent_chunk_numbering(index, total):
+    with pytest.raises(InvalidRequestError):
+        first_chunk(limited(), index=index, total=total)

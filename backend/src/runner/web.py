@@ -22,7 +22,7 @@ from backend.src.web.csrf import csrf_origin_middleware
 from backend.src.application.chat import ChatService
 from backend.src.infrastructure.ai.gemini_chat import GeminiChat
 from backend.src.application.history import TranscriptionHistoryService
-from backend.src.domain.exceptions import InvalidRequestError, JobNotFoundError, UploadNotFoundError
+from backend.src.domain.exceptions import InvalidRequestError, JobNotFoundError, PayloadTooLargeError, UploadNotFoundError
 from backend.src.infrastructure.persistence.history import SQLAlchemyTranscriptionHistory
 from backend.src.application.use_cases import ProcessAudioUseCase, ProcessTextUseCase
 from backend.src.infrastructure.email.system_email_sender import SystemEmailNotifier
@@ -62,13 +62,24 @@ def get_audio_job_service() -> AudioJobService:
     )
 
 
+def _limit_bytes(env_name: str, default_mb: int) -> int:
+    return int(float(os.getenv(env_name, default_mb)) * 1024 * 1024)
+
+
 def get_immediate_service() -> ImmediateAudioService:
-    return ImmediateAudioService(LocalAudioLibrary("audios"), ProcessAudioUseCase(get_transcription_service()), SystemEmailNotifier())
+    return ImmediateAudioService(
+        LocalAudioLibrary("audios"), ProcessAudioUseCase(get_transcription_service()), SystemEmailNotifier(),
+        max_bytes=_limit_bytes("MAX_UPLOAD_MB", 500),
+    )
 
 
 def get_upload_service() -> ChunkedUploadService:
     # Not cached: UPLOADS_TEMP_DIR is read at import time and tests reload the module.
-    return ChunkedUploadService(LocalUploadStore(UPLOADS_TEMP_DIR, "audios"))
+    return ChunkedUploadService(
+        LocalUploadStore(UPLOADS_TEMP_DIR, "audios"),
+        max_chunk_bytes=_limit_bytes("MAX_CHUNK_MB", 8),
+        max_total_bytes=_limit_bytes("MAX_UPLOAD_MB", 500),
+    )
 
 
 def owner_of(user: dict) -> str:
@@ -92,6 +103,11 @@ async def _job_not_found(_request, _exc):
 @app.exception_handler(UploadNotFoundError)
 async def _upload_not_found(_request, exc):
     return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+
+@app.exception_handler(PayloadTooLargeError)
+async def _payload_too_large(_request, exc):
+    return JSONResponse(status_code=413, content={"detail": str(exc)})
 
 
 @app.exception_handler(InvalidRequestError)
@@ -139,7 +155,7 @@ async def process_audio(
     """Process a single audio file synchronously (transcription + summary)."""
     job_id = str(uuid4())
     try:
-        data = await file.read()
+        data = await file.read(_limit_bytes("MAX_UPLOAD_MB", 500) + 1)
         result = get_immediate_service().run(file.filename, data, mode, email, job_id)
         return JSONResponse(
             status_code=200,
@@ -153,7 +169,7 @@ async def process_audio(
                 "error_type": result.get("error_type"),
             },
         )
-    except InvalidRequestError:
+    except (InvalidRequestError, PayloadTooLargeError):
         raise
     except Exception as e:
         return JSONResponse(status_code=500, content={"success": False, "job_id": job_id, "error": str(e)})
@@ -234,7 +250,7 @@ async def upload_chunk(
     user: dict = Depends(require_user),
 ):
     """Receive one chunk of a large audio upload."""
-    content = await chunk.read()
+    content = await chunk.read(_limit_bytes("MAX_CHUNK_MB", 8) + 1)
     received = get_upload_service().receive_chunk(
         owner_of(user), uploadId, chunkIndex, totalChunks, content, nombre, modo, email, extension,
     )

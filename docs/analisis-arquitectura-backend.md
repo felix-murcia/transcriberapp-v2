@@ -6,8 +6,8 @@ Método: lectura estática del código. No se ejecutó la aplicación ni la suit
 
 ## Estado de las correcciones
 
-Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, A1, C3, CSRF (comprobación de Origin/Referer en peticiones no seguras; reutiliza `CORS_ALLOWED_ORIGINS`), B1, B2, B3, B4, B5, B7, B8, partes de M1 y M5 (ver sus secciones) y de A6 la parte de `print` del servicio de dominio.
-Pendientes: resto de A6, M1 y M5 (parcial), M7 (la parte del ORM en el runner queda resuelta con A1), B6 (el `config.py` con `FFMPEG_API_URL` ya se borró; queda documentar que ffmpeg se invoca en local) y límite de tamaño total de subida.
+Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, A1, C3, límite de tamaño de subida (`MAX_UPLOAD_MB`/`MAX_CHUNK_MB`, 413), CSRF (comprobación de Origin/Referer en peticiones no seguras; reutiliza `CORS_ALLOWED_ORIGINS`), B1, B2, B3, B4, B5, B7, B8, partes de M1 y M5 (ver sus secciones) y de A6 la parte de `print` del servicio de dominio.
+Pendientes: resto de A6, M1 y M5 (parcial), M7 (la parte del ORM en el runner queda resuelta con A1), B6 (el `config.py` con `FFMPEG_API_URL` ya se borró; queda documentar que ffmpeg se invoca en local).
 
 ## Resumen ejecutivo
 

@@ -3,7 +3,7 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from backend.src.domain.exceptions import InvalidRequestError
+from backend.src.domain.exceptions import InvalidRequestError, PayloadTooLargeError
 
 logger = logging.getLogger(__name__)
 
@@ -70,10 +70,11 @@ SUPPORTED_EXTENSIONS = (".mp3", ".webm", ".wav", ".m4a", ".ogg")
 class ImmediateAudioService:
     """Process one uploaded audio synchronously (single request, no chunking)."""
 
-    def __init__(self, library, processor, notifier):
+    def __init__(self, library, processor, notifier, max_bytes=500 * 1024 * 1024):
         self.library = library
         self.processor = processor
         self.notifier = notifier
+        self.max_bytes = max_bytes
 
     def run(self, filename, data: bytes, mode: str, email: Optional[str], job_id: str) -> dict:
         if not filename:
@@ -81,6 +82,9 @@ class ImmediateAudioService:
         extension = Path(filename).suffix.lower()
         if extension not in SUPPORTED_EXTENSIONS:
             raise InvalidRequestError(f"Unsupported audio format: {extension}")
+
+        if len(data) > self.max_bytes:
+            raise PayloadTooLargeError("El archivo supera el tamaño máximo permitido")
 
         path = self.library.save(job_id, extension, data)
         result = self.processor.execute(audio_path=path, mode=mode, email=email, job_id=job_id)

@@ -155,3 +155,12 @@ def test_immediate_rejects_missing_or_unsupported_files(filename):
     with pytest.raises(InvalidRequestError):
         svc.run(filename, b"d", "resumen", None, "j1")
     assert library.saved == []
+
+
+def test_immediate_rejects_oversized_audio_before_saving():
+    from backend.src.domain.exceptions import PayloadTooLargeError
+    library = SavingLibrary()
+    svc = ImmediateAudioService(library, FakeProcessor(), FakeNotifier(), max_bytes=5)
+    with pytest.raises(PayloadTooLargeError):
+        svc.run("a.mp3", b"123456", "resumen", None, "j1")
+    assert library.saved == []

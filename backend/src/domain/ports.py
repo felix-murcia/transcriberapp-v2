@@ -205,6 +205,10 @@ class UploadStorePort(ABC):
     def get_metadata(self, owner: str, upload_id: str) -> Optional[dict]: ...
 
     @abstractmethod
+    def stored_bytes(self, owner: str, upload_id: str) -> int:
+        """Total size of the chunks stored so far."""
+
+    @abstractmethod
     def chunk_count(self, owner: str, upload_id: str) -> int: ...
 
     @abstractmethod

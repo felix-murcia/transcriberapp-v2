@@ -42,6 +42,9 @@ class LocalUploadStore(UploadStorePort):
     def _chunks(self, owner, upload_id):
         return sorted(self._dir(owner, upload_id).glob("chunk_*"), key=lambda p: int(p.stem.split("_")[1]))
 
+    def stored_bytes(self, owner, upload_id):
+        return sum(c.stat().st_size for c in self._chunks(owner, upload_id))
+
     def chunk_count(self, owner, upload_id):
         return len(self._chunks(owner, upload_id))
 
