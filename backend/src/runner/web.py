@@ -15,6 +15,9 @@ from datetime import datetime
 
 from backend.src.web.auth.routes import router as auth_router
 from backend.src.web.auth.dependencies import require_user
+from backend.src.web.schemas import (
+    ChatStreamIn, ConversationMessageIn, ProcessTextIn, RenameTranscriptionIn, SaveTranscriptionIn,
+)
 from backend.src.web.uploads import normalize_extension, safe_audio_stem, upload_dir_for
 
 from backend.src.application.use_cases import ProcessAudioUseCase, ProcessTextUseCase
@@ -186,7 +189,7 @@ async def process_audio(
 
 
 @_api.post("/api/process-text")
-async def process_text(payload: dict):
+async def process_text(payload: ProcessTextIn):
     """
     Process text for summarization.
 
@@ -199,11 +202,11 @@ async def process_text(payload: dict):
     Returns:
         JSON with job_id, transcription, and summary
     """
-    job_id = payload.get("job_id") or str(uuid4())
-    text = (payload.get("text") or "").strip()
-    mode = payload.get("mode", "resumen")
-    filename = payload.get("filename", "text_input")
-    email = payload.get("email") or None
+    job_id = payload.job_id or str(uuid4())
+    text = (payload.text or "").strip()
+    mode = payload.mode or "resumen"
+    filename = payload.filename or "text_input"
+    email = payload.email or None
 
     try:
         if not text:
@@ -506,7 +509,7 @@ def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: st
 # =============================================================================
 
 @_api.post("/api/transcriptions")
-def save_transcription(payload: dict, user: dict = Depends(require_user)):
+def save_transcription(payload: SaveTranscriptionIn, user: dict = Depends(require_user)):
     """Persist a completed transcription to the database.
 
     All processings under the same audio_filename are grouped into one Transcription record.
@@ -518,13 +521,13 @@ def save_transcription(payload: dict, user: dict = Depends(require_user)):
         tr_repo = TranscriptionRepository(db)
         mode_repo = TranscriptionModeRepository(db)
 
-        audio_filename = payload.get("audio_filename", "unknown")
-        mode = payload.get("mode", "resumen")
-        transcription_text = payload.get("transcription_text")
-        summary_output = payload.get("summary_output", "")
-        email = payload.get("email")
+        audio_filename = payload.audio_filename or "unknown"
+        mode = payload.mode or "resumen"
+        transcription_text = payload.transcription_text
+        summary_output = payload.summary_output or ""
+        email = payload.email
 
-        existing_by_job = tr_repo.get_by_job_id(payload.get("job_id")) if payload.get("job_id") else None
+        existing_by_job = tr_repo.get_by_job_id(payload.job_id) if payload.job_id else None
         if existing_by_job and existing_by_job.user_id != user_id:
             raise HTTPException(status_code=404, detail="Not found")
         existing = existing_by_job or tr_repo.get_by_filename_and_user(audio_filename, user_id)
@@ -538,12 +541,12 @@ def save_transcription(payload: dict, user: dict = Depends(require_user)):
             db.commit()
             return {"ok": True, "job_id": existing.job_id}
         else:
-            job_id = payload.get("job_id", str(uuid4()))
+            job_id = payload.job_id or str(uuid4())
             tr = tr_repo.create(
                 user_id=user_id,
                 job_id=job_id,
                 audio_filename=audio_filename,
-                audio_path=payload.get("audio_path"),
+                audio_path=payload.audio_path,
                 mode=mode,
                 email=email,
             )
@@ -611,9 +614,9 @@ def get_transcription(job_id: str, user: dict = Depends(require_user)):
 
 
 @_api.patch("/api/transcriptions/{job_id}")
-def rename_transcription(job_id: str, payload: dict, user: dict = Depends(require_user)):
+def rename_transcription(job_id: str, payload: RenameTranscriptionIn, user: dict = Depends(require_user)):
     """Rename a transcription (audio_filename)."""
-    new_name = (payload.get("audio_filename") or "").strip()
+    new_name = (payload.audio_filename or "").strip()
     if not new_name:
         raise HTTPException(status_code=400, detail="audio_filename required")
     db = get_db()
@@ -650,20 +653,20 @@ def delete_transcription(job_id: str, user: dict = Depends(require_user)):
 # =============================================================================
 
 @_api.post("/api/conversations")
-def add_conversation_message(payload: dict, user: dict = Depends(require_user)):
+def add_conversation_message(payload: ConversationMessageIn, user: dict = Depends(require_user)):
     """Add a message to a transcription's conversation."""
     db = get_db()
     try:
         tr_repo = TranscriptionRepository(db)
-        tr = tr_repo.get_by_job_id_for_user(payload["job_id"], get_or_create_user(db, user))
+        tr = tr_repo.get_by_job_id_for_user(payload.job_id, get_or_create_user(db, user))
         if not tr:
             raise HTTPException(status_code=404, detail="Transcription not found")
 
         conv_repo = ConversationRepository(db)
         msg = conv_repo.add_message(
             transcription_id=tr.id,
-            role=payload["role"],
-            content=payload["content"],
+            role=payload.role,
+            content=payload.content,
         )
         db.commit()
         return {"ok": True, "id": msg.id}
@@ -742,12 +745,12 @@ def _build_system_instruction(transcription: str, summaries: dict) -> str:
 
 
 @_api.post("/api/chat/stream")
-async def chat_stream(payload: dict):
+async def chat_stream(payload: ChatStreamIn):
     """Stream a chat response from Gemini given transcription context."""
-    message = payload.get("message", "")
-    transcription = payload.get("transcription", "")
-    summaries = payload.get("summaries") or {}
-    history = payload.get("history", [])
+    message = payload.message or ""
+    transcription = payload.transcription or ""
+    summaries = payload.summaries or {}
+    history = payload.history or []
 
     if not message:
         raise HTTPException(status_code=400, detail="message is required")
