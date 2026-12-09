@@ -7,7 +7,6 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 import os
-import shutil
 from uuid import uuid4
 
 from backend.src.web.auth.routes import router as auth_router
@@ -15,13 +14,14 @@ from backend.src.web.auth.dependencies import require_user
 from backend.src.web.schemas import (
     ChatStreamIn, ConversationMessageIn, ProcessTextIn, RenameTranscriptionIn, SaveTranscriptionIn,
 )
-from backend.src.web.uploads import normalize_extension, safe_audio_stem, upload_dir_for
+from backend.src.application.uploads import ChunkedUploadService
+from backend.src.infrastructure.storage.upload_store import LocalUploadStore
 
-from backend.src.application.audio_jobs import AudioJobService
+from backend.src.application.audio_jobs import AudioJobService, ImmediateAudioService
 from backend.src.application.chat import ChatService
 from backend.src.infrastructure.ai.gemini_chat import GeminiChat
 from backend.src.application.history import TranscriptionHistoryService
-from backend.src.domain.exceptions import InvalidRequestError, JobNotFoundError
+from backend.src.domain.exceptions import InvalidRequestError, JobNotFoundError, UploadNotFoundError
 from backend.src.infrastructure.persistence.history import SQLAlchemyTranscriptionHistory
 from backend.src.application.use_cases import ProcessAudioUseCase, ProcessTextUseCase
 from backend.src.infrastructure.email.system_email_sender import SystemEmailNotifier
@@ -61,6 +61,15 @@ def get_audio_job_service() -> AudioJobService:
     )
 
 
+def get_immediate_service() -> ImmediateAudioService:
+    return ImmediateAudioService(LocalAudioLibrary("audios"), ProcessAudioUseCase(get_transcription_service()), SystemEmailNotifier())
+
+
+def get_upload_service() -> ChunkedUploadService:
+    # Not cached: UPLOADS_TEMP_DIR is read at import time and tests reload the module.
+    return ChunkedUploadService(LocalUploadStore(UPLOADS_TEMP_DIR, "audios"))
+
+
 def owner_of(user: dict) -> str:
     """Stable owner key of the authenticated user (same one used for the local user row)."""
     return user.get("email") or f"{user.get('sub')}@oauth"
@@ -77,6 +86,11 @@ app = FastAPI(
 @app.exception_handler(JobNotFoundError)
 async def _job_not_found(_request, _exc):
     return JSONResponse(status_code=404, content={"detail": "Not found"})
+
+
+@app.exception_handler(UploadNotFoundError)
+async def _upload_not_found(_request, exc):
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
 
 
 @app.exception_handler(InvalidRequestError)
@@ -119,95 +133,28 @@ async def process_audio(
     file: UploadFile = File(...),
     mode: str = Form(...),
     email: str = Form(default=None),
-    background_tasks: BackgroundTasks = None,
 ):
-    """
-    Process an audio file for transcription and summarization.
-
-    Args:
-        file: Audio file (.mp3, .webm, etc.)
-        mode: Summarization mode (tecnico, ejecutivo, etc.)
-        email: Optional email for notifications
-        background_tasks: FastAPI background tasks
-
-    Returns:
-        JSON with job_id, transcription, and summary
-    """
+    """Process a single audio file synchronously (transcription + summary)."""
     job_id = str(uuid4())
-
     try:
-        # Validate file
-        if not file.filename:
-            raise HTTPException(status_code=400, detail="No file provided")
-
-        # Get file extension
-        file_ext = Path(file.filename).suffix.lower()
-        if file_ext not in ['.mp3', '.webm', '.wav', '.m4a', '.ogg']:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Unsupported audio format: {file_ext}"
-            )
-
-        # Create temporary file
-        temp_dir = Path("audios")
-        temp_dir.mkdir(exist_ok=True)
-
-        temp_path = temp_dir / f"{job_id}{file_ext}"
-
-        # Save uploaded file
-        contents = await file.read()
-        with open(temp_path, "wb") as f:
-            f.write(contents)
-
-        # Create use case and execute
-        transcription_service = get_transcription_service()
-        use_case = ProcessAudioUseCase(transcription_service)
-
-        result = use_case.execute(
-            audio_path=str(temp_path),
-            mode=mode,
-            email=email,
-            job_id=job_id,
-        )
-
-        success = result.get("status") == True or result.get("status") == "success"
-        if success and email:
-            try:
-                SystemEmailNotifier().send_result(
-                    recipient=email,
-                    transcription=result.get("transcription", ""),
-                    summary=result.get("summary", ""),
-                    mode=mode,
-                    job_id=job_id,
-                )
-            except Exception as e:
-                logger.error(f"[EMAIL] No enviado: {e}")
-
+        data = await file.read()
+        result = get_immediate_service().run(file.filename, data, mode, email, job_id)
         return JSONResponse(
             status_code=200,
             content={
-                "success": success,
+                "success": result["success"],
                 "job_id": result.get("job_id"),
                 "transcription": result.get("transcription"),
                 "summary": result.get("summary"),
                 "mode": result.get("mode"),
                 "error": result.get("error"),
                 "error_type": result.get("error_type"),
-            }
+            },
         )
-
-    except HTTPException:
+    except InvalidRequestError:
         raise
     except Exception as e:
-        return JSONResponse(
-            status_code=500,
-            content={
-                "success": False,
-                "job_id": job_id,
-                "error": str(e),
-                "error_type": "processing_error",
-            }
-        )
+        return JSONResponse(status_code=500, content={"success": False, "job_id": job_id, "error": str(e)})
 
 
 @_api.post("/api/process-text")
@@ -284,44 +231,12 @@ async def upload_chunk(
     extension: str = Form(...),
     user: dict = Depends(require_user),
 ):
-    """
-    Upload a chunk of an audio file for large file support.
-
-    Args:
-        chunk: Binary chunk data
-        chunkIndex: Index of this chunk (0-based)
-        totalChunks: Total number of chunks
-        uploadId: Unique upload session ID
-        nombre: Desired filename for the audio
-        modo: Processing mode
-        email: Optional email for notifications
-        extension: File extension
-
-    Returns:
-        JSON with upload status
-    """
-    extension = normalize_extension(extension)
-    upload_dir = upload_dir_for(UPLOADS_TEMP_DIR, user, uploadId)
-    upload_dir.mkdir(parents=True, exist_ok=True)
-
-    # Save metadata on first chunk (values are single-line to keep the format unambiguous)
-    if chunkIndex == 0:
-        one_line = lambda v: " ".join((v or "").split())
-        (upload_dir / "metadata.txt").write_text(
-            f"{extension}\n{safe_audio_stem(nombre)}\n{one_line(modo)}\n{one_line(email)}\n{totalChunks}"
-        )
-
-    # Save chunk
-    chunk_path = upload_dir / f"chunk_{chunkIndex:06d}"
+    """Receive one chunk of a large audio upload."""
     content = await chunk.read()
-    chunk_path.write_bytes(content)
-
-    return {
-        "status": "chunk_received",
-        "chunkIndex": chunkIndex,
-        "uploadId": uploadId,
-        "receivedSize": len(content),
-    }
+    received = get_upload_service().receive_chunk(
+        owner_of(user), uploadId, chunkIndex, totalChunks, content, nombre, modo, email, extension,
+    )
+    return {"status": "chunk_received", "chunkIndex": chunkIndex, "uploadId": uploadId, "receivedSize": received}
 
 
 @_api.post("/api/upload-complete")
@@ -330,101 +245,20 @@ async def upload_complete(
     uploadId: str = Form(...),
     user: dict = Depends(require_user),
 ):
-    """
-    Complete a chunked upload by assembling all chunks.
-
-    Args:
-        uploadId: Unique upload session ID
-
-    Returns:
-        JSON with processing status and job_id
-    """
-    upload_dir = upload_dir_for(UPLOADS_TEMP_DIR, user, uploadId)
-
-    if not upload_dir.exists():
-        raise HTTPException(status_code=404, detail="Upload no encontrado")
-
-    # Read metadata
-    metadata_path = upload_dir / "metadata.txt"
-    if not metadata_path.exists():
-        raise HTTPException(status_code=400, detail="Metadata no encontrada")
-
-    metadata = metadata_path.read_text().strip().split("\n")
-    extension = normalize_extension(metadata[0] if len(metadata) > 0 else "webm")
-    nombre = metadata[1] if len(metadata) > 1 else uploadId
-    modo = metadata[2] if len(metadata) > 2 else "resumen"
-    email = metadata[3] if len(metadata) > 3 and metadata[3] else None
-
-    # Find and sort chunk files
-    chunk_files = sorted(
-        upload_dir.glob("chunk_*"),
-        key=lambda p: int(p.stem.split("_")[1])
-    )
-
-    if not chunk_files:
-        raise HTTPException(status_code=400, detail="No se encontraron chunks")
-
-    # Validate mode
-    valid_modes = ["resumen", "tecnico", "refinamiento", "ejecutivo", "bullet",
-                   "comparative", "product_manager", "project_manager", "quality_assurance"]
-    if modo not in valid_modes:
-        raise HTTPException(status_code=400, detail="Modo inválido")
-
-    # Assemble file
-    audios_dir = Path("audios")
-    audios_dir.mkdir(exist_ok=True)
-
-    safe_name = safe_audio_stem(nombre)
-    audio_path = audios_dir / f"{safe_name}.{extension}"
-
-    with audio_path.open("wb") as outfile:
-        for chunk_file in chunk_files:
-            outfile.write(chunk_file.read_bytes())
-
-    # Cleanup
-    shutil.rmtree(upload_dir, ignore_errors=True)
-
-    # Start processing
+    """Assemble the chunks and start processing in background."""
+    done = get_upload_service().complete(owner_of(user), uploadId)
     job_id = str(uuid4())
     background_tasks.add_task(
-        process_audio_job,
-        user=user,
-        job_id=job_id,
-        nombre=safe_name,
-        modo=modo,
-        email=email,
+        process_audio_job, user=user, job_id=job_id, nombre=done.name, modo=done.mode, email=done.email,
     )
-
-    return {
-        "status": "processing",
-        "job_id": job_id,
-        "message": "Audio recibido. Procesamiento iniciado.",
-    }
+    return {"status": "processing", "job_id": job_id, "message": "Audio recibido. Procesamiento iniciado."}
 
 
 @_api.post("/api/upload-cancel")
 async def upload_cancel(uploadId: str = Form(...), user: dict = Depends(require_user)):
-    """
-    Cancel a chunked upload session.
-
-    Args:
-        uploadId: Unique upload session ID
-
-    Returns:
-        JSON with cancellation status
-    """
-    upload_dir = upload_dir_for(UPLOADS_TEMP_DIR, user, uploadId)
-
-    if not upload_dir.exists():
-        raise HTTPException(status_code=404, detail="Upload no encontrado")
-
-    shutil.rmtree(upload_dir)
-
-    return {
-        "status": "cancelled",
-        "uploadId": uploadId,
-        "message": "Upload cancelado.",
-    }
+    """Cancel a chunked upload session."""
+    get_upload_service().cancel(owner_of(user), uploadId)
+    return {"status": "cancelled", "uploadId": uploadId, "message": "Upload cancelado."}
 
 
 @_api.get("/api/status/{job_id}")

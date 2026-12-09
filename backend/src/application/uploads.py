@@ -1,0 +1,84 @@
+"""Chunked audio uploads: validation and flow rules; storage is behind UploadStorePort."""
+import re
+from dataclasses import dataclass
+from typing import Optional
+
+from backend.src.domain.exceptions import InvalidRequestError, UploadNotFoundError
+
+ALLOWED_AUDIO_EXTENSIONS = ("mp3", "webm", "wav", "m4a", "ogg")
+VALID_MODES = ("resumen", "tecnico", "refinamiento", "ejecutivo", "bullet",
+               "comparative", "product_manager", "project_manager", "quality_assurance")
+_UPLOAD_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_UNSAFE_NAME_CHARS = re.compile(r"[^\w\- .]", re.UNICODE)
+
+
+def validate_upload_id(upload_id: str) -> str:
+    if not _UPLOAD_ID_RE.fullmatch(upload_id or ""):
+        raise InvalidRequestError("uploadId inválido")
+    return upload_id
+
+
+def normalize_extension(extension: str) -> str:
+    ext = (extension or "").strip().lstrip(".").lower()
+    if ext not in ALLOWED_AUDIO_EXTENSIONS:
+        raise InvalidRequestError("Extensión de audio no soportada")
+    return ext
+
+
+def safe_audio_stem(name: str) -> str:
+    """File name stem that cannot contain path components or control characters."""
+    name = re.split(r"[\\/]", name or "")[-1].lower()
+    if "." in name:
+        name = name.rsplit(".", 1)[0]
+    name = _UNSAFE_NAME_CHARS.sub("_", name).strip(" .")
+    return name or "audio"
+
+
+def _one_line(value: Optional[str]) -> str:
+    return " ".join((value or "").split())
+
+
+@dataclass(frozen=True)
+class CompletedUpload:
+    name: str
+    mode: str
+    email: Optional[str]
+
+
+class ChunkedUploadService:
+    def __init__(self, store):
+        self.store = store
+
+    def receive_chunk(self, owner, upload_id, index, total, data, name, mode, email, extension) -> int:
+        validate_upload_id(upload_id)
+        extension = normalize_extension(extension)
+        if index == 0:
+            self.store.put_metadata(owner, upload_id, {
+                "extension": extension, "name": safe_audio_stem(name),
+                "mode": _one_line(mode), "email": _one_line(email),
+            })
+        self.store.put_chunk(owner, upload_id, index, data)
+        return len(data)
+
+    def complete(self, owner, upload_id) -> CompletedUpload:
+        self._require(owner, upload_id)
+        meta = self.store.get_metadata(owner, upload_id)
+        if not meta:
+            raise InvalidRequestError("Metadata no encontrada")
+        if self.store.chunk_count(owner, upload_id) == 0:
+            raise InvalidRequestError("No se encontraron chunks")
+        mode = meta.get("mode") or "resumen"
+        if mode not in VALID_MODES:
+            raise InvalidRequestError("Modo inválido")
+        name = safe_audio_stem(meta.get("name") or upload_id)
+        self.store.assemble(owner, upload_id, name, normalize_extension(meta.get("extension") or "webm"))
+        return CompletedUpload(name=name, mode=mode, email=meta.get("email") or None)
+
+    def cancel(self, owner, upload_id) -> None:
+        self._require(owner, upload_id)
+        self.store.discard(owner, upload_id)
+
+    def _require(self, owner, upload_id) -> None:
+        validate_upload_id(upload_id)
+        if not self.store.exists(owner, upload_id):
+            raise UploadNotFoundError("Upload no encontrado")

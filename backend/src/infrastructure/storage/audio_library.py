@@ -20,3 +20,9 @@ class LocalAudioLibrary(AudioLibraryPort):
 
     def delete(self, path: str) -> None:
         Path(path).unlink()
+
+    def save(self, name: str, extension: str, data: bytes) -> str:
+        self.base_dir.mkdir(parents=True, exist_ok=True)
+        path = self.base_dir / f"{name}{extension}"
+        path.write_bytes(data)
+        return str(path)

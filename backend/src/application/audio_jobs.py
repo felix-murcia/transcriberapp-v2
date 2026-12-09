@@ -1,6 +1,9 @@
 """Background processing of an uploaded audio: register, process, persist, notify, clean up."""
 import logging
+from pathlib import Path
 from typing import Optional
+
+from backend.src.domain.exceptions import InvalidRequestError
 
 logger = logging.getLogger(__name__)
 
@@ -59,3 +62,35 @@ class AudioJobService:
             logger.info(f"[JOB {job_id}] Audio eliminado: {audio_path}")
         except Exception as exc:
             logger.error(f"[JOB {job_id}] No se pudo eliminar audio: {exc}")
+
+
+SUPPORTED_EXTENSIONS = (".mp3", ".webm", ".wav", ".m4a", ".ogg")
+
+
+class ImmediateAudioService:
+    """Process one uploaded audio synchronously (single request, no chunking)."""
+
+    def __init__(self, library, processor, notifier):
+        self.library = library
+        self.processor = processor
+        self.notifier = notifier
+
+    def run(self, filename, data: bytes, mode: str, email: Optional[str], job_id: str) -> dict:
+        if not filename:
+            raise InvalidRequestError("No file provided")
+        extension = Path(filename).suffix.lower()
+        if extension not in SUPPORTED_EXTENSIONS:
+            raise InvalidRequestError(f"Unsupported audio format: {extension}")
+
+        path = self.library.save(job_id, extension, data)
+        result = self.processor.execute(audio_path=path, mode=mode, email=email, job_id=job_id)
+        success = result.get("status") is True or result.get("status") == "success"
+        if success and email:
+            try:
+                self.notifier.send_result(
+                    recipient=email, transcription=result.get("transcription", ""),
+                    summary=result.get("summary", ""), mode=mode, job_id=job_id,
+                )
+            except Exception as exc:
+                logger.error(f"[EMAIL] No enviado: {exc}")
+        return {**result, "success": success}

@@ -45,3 +45,7 @@ class AuthorizationError(DomainError):
     """Raised when authorization fails."""
 
     pass
+
+
+class UploadNotFoundError(DomainError):
+    """The chunked upload does not exist (or belongs to someone else)."""
