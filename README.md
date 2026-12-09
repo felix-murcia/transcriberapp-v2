@@ -6,316 +6,300 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-TranscriberApp is a self-hosted audio transcription and AI summarization tool. You upload or record audio, it transcribes it using Groq Whisper, and then generates structured summaries through nine purpose-built modes powered by Google Gemini. A streaming chat agent lets you ask follow-up questions about any transcription.
+Aplicación autoalojada para transcribir audio y resumirlo con IA. Subes o grabas un audio, Groq (Whisper) lo transcribe y un proveedor de IA (hoy Gemini) genera resúmenes estructurados con nueve modos pensados para roles distintos. Un chat con respuesta en streaming permite hacer preguntas sobre cada transcripción.
 
-**Target audience:** engineering teams, product managers, project managers, and QA engineers who need structured, role-specific summaries extracted from meetings, interviews, or any spoken audio.
+**Público objetivo:** equipos de ingeniería, product managers, project managers y QA que necesitan resúmenes por rol de reuniones, entrevistas o cualquier audio hablado.
 
 ---
 
-## Features
+## Funcionalidades
 
-- **In-browser audio recording** using the MediaRecorder API, with download and delete controls.
-- **File upload** with automatic chunked transfer (2 MB chunks) for large files. Progress bar with cancel support.
-- **Groq Whisper transcription** (`whisper-large-v3` by default). Automatically splits files exceeding 22 MB into timed MP3 chunks via `ffmpeg`, transcribes each in sequence with retry on rate limits, then joins the text.
-- **Nine summarization modes**, each backed by a distinct Gemini prompt:
+- **Grabación en el navegador** (MediaRecorder) con descarga y borrado.
+- **Subida de ficheros por partes** (chunks de 2 MB) con barra de progreso, cancelación y consulta de las partes ya recibidas para poder reanudar.
+- **Transcripción con Groq Whisper** (`whisper-large-v3` por defecto). El audio se convierte a MP3 mono de 16 kHz con `ffmpeg`; si supera el límite, se trocea y las partes se transcriben en paralelo (con reintento ante límites de velocidad) y se unen en orden.
+- **Nueve modos de resumen:**
 
-  | Mode key | Display name | Purpose |
+  | Modo | Nombre | Propósito |
   |---|---|---|
-  | `resumen` | Resumen general | Structured general summary with key points and next steps |
-  | `tecnico` | Análisis técnico | Senior-engineer technical analysis: architecture, decisions, risks, recommendations |
-  | `ejecutivo` | Resumen ejecutivo | C-level executive briefing focused on business impact and decisions required |
-  | `refinamiento` | Refinamiento | Engineering refinement artifacts: decisions, user stories, tasks, open questions |
-  | `bullet` | Puntos clave | Extreme distillation to a maximum of 12 bullet points |
-  | `comparative` | Análisis comparativo | Structured comparison table of alternatives with pros, cons, and decision matrix |
-  | `product_manager` | Perspectiva Product Manager | Feature tables, prioritization, metrics, roadmap impact |
-  | `project_manager` | Perspectiva Project Manager | Project health dashboard, milestones, blockers, resource allocation |
-  | `quality_assurance` | Perspectiva Quality Assurance | Test scenarios, coverage gaps, automation candidates, quality risks |
+  | `resumen` | Resumen general | Resumen estructurado con puntos clave y siguientes pasos |
+  | `tecnico` | Análisis técnico | Arquitectura, decisiones, riesgos y recomendaciones |
+  | `ejecutivo` | Resumen ejecutivo | Impacto de negocio y decisiones requeridas |
+  | `refinamiento` | Refinamiento | Decisiones, historias de usuario, tareas y dudas abiertas |
+  | `bullet` | Puntos clave | Máximo 12 viñetas |
+  | `comparative` | Análisis comparativo | Tabla de alternativas con pros, contras y matriz de decisión |
+  | `product_manager` | Perspectiva Product Manager | Funcionalidades, priorización, métricas y roadmap |
+  | `project_manager` | Perspectiva Project Manager | Estado, hitos, bloqueos y recursos |
+  | `quality_assurance` | Perspectiva QA | Escenarios de prueba, huecos de cobertura y riesgos |
 
-- **Re-summarize without re-transcribing.** Load a past transcription from history and run any mode directly against the saved text.
-- **Streaming chat agent.** After any processing, open the chat panel to ask questions. Gemini streams its answer in real time using Server-Sent Events. The agent is grounded exclusively on the transcription and all summaries generated so far.
-- **Persistent history** stored in PostgreSQL (or SQLite for local runs). Each audio file groups all its mode summaries under a single record. History panel supports rename, delete, and one-click reload.
-- **Email notifications.** Optionally supply an email address; the backend sends the transcription and summary via `mailutils` when processing completes.
-- **Health endpoint** at `GET /health`.
-- **Dual environment** — dev (hot-reload backend, port 8003/8088) and prod (Nginx reverse proxy, port 80).
-
----
-
-## UI Layout
-
-The single-page application is organized into the following sections:
-
-- **Header** — application title and job ID indicator once a session is active.
-- **Session setup** — a named session must be at least 5 characters long before any processing is enabled.
-- **Form config** — mode selector (nine options) and optional email field.
-- **Audio recorder** — record from microphone or upload a file (`mp3`, `webm`, `wav`, `m4a`, `ogg`). Shows a playback preview after capture.
-- **Process button** — sends audio or re-runs summarization on existing transcription text. Disabled while the selected mode has already been processed for the current session.
-- **Results panel** — tabbed view of all summaries generated for the current session, rendered as Markdown.
-- **Chat panel** (floating button) — streaming conversational interface grounded in the active transcription and summaries.
-- **History panel** (floating button) — slide-in panel listing the last 50 transcriptions with rename and delete actions.
+- **Procesamiento en segundo plano.** El cliente recibe un `job_id` y consulta `/api/status/{job_id}` (`pending`, `processing`, `completed`, `failed`).
+- **Recuperación ante fallos, sin repetir trabajo ni volver a subir el audio:**
+  - Si falla el resumen, **Reintentar resumen** reutiliza la transcripción guardada (no vuelve a gastar Groq).
+  - Si falla antes de transcribir, **Reintentar con el audio guardado** reutiliza el audio del servidor.
+  - Al arrancar, los trabajos que quedaron a medias (por un reinicio) se marcan como fallidos y son reintentables.
+- **Re-resumir sin re-transcribir:** carga una transcripción del historial y ejecuta otro modo sobre el texto guardado.
+- **Chat en streaming** (SSE) basado solo en la transcripción y los resúmenes generados.
+- **Historial persistente** (PostgreSQL, o SQLite en local): cada audio agrupa sus resúmenes por modo; se puede renombrar, borrar y recargar. **Borrar un trabajo elimina también todos sus ficheros del disco.**
+- **Notificación por email** opcional al terminar (`mailutils`).
+- **Autenticación OAuth2** contra un servidor externo, con sesión por cookie firmada y comprobación de origen (CSRF).
+- **Interfaz oscura** en React, con un único mensaje de estado bajo el audio.
 
 ---
 
-## Tech Stack
+## Arquitectura
 
-| Layer | Technology |
+Backend **hexagonal** (puertos y adaptadores); `backend/tests/test_architecture.py` hace cumplir por AST que el dominio no depende de nada exterior y que la aplicación no depende de adaptadores.
+
+```
+runner/web.py (FastAPI)  ──►  application (casos de uso)  ──►  domain (entidades + puertos)
+                                                                    ▲
+                                  infrastructure (adaptadores) ─────┘
+```
+
+Flujo de un audio:
+
+1. `upload-chunk` × N → `upload-complete`: se ensambla el audio como `audios/<job_id>.<ext>` y se encola el trabajo.
+2. Groq transcribe → se guarda la transcripción.
+3. El proveedor de IA genera el resumen → se guarda el resultado y se libera el audio.
+4. El cliente consulta `/api/status/{job_id}` hasta `completed` o `failed`.
+
+Las tareas corren dentro del proceso (`BackgroundTasks`), con un máximo de trabajos simultáneos configurable (`MAX_CONCURRENT_JOBS`).
+
+### Nombres de ficheros de un trabajo
+
+Todo lo que un trabajo guarda o genera empieza por su **job id**; así `find / -name '*<job_id>*'` lo encuentra todo. La convención está en `domain/job_files.py`:
+
+| Fichero | Ruta |
 |---|---|
-| Backend framework | FastAPI 0.116, Uvicorn 0.40 |
-| Transcription | Groq API — `whisper-large-v3` (configurable) |
-| AI summarization / chat | Google Gemini API — `gemini-2.5-flash-lite` (configurable) |
-| Audio processing | `ffmpeg` (system binary, invoked via subprocess) |
-| ORM / database | SQLAlchemy 2.0 — PostgreSQL 16 (prod) or SQLite (local fallback) |
-| Cache / queue | Redis 7 (present in compose; reserved for future use) |
-| Frontend | React 18, TypeScript 5, Vite 6, `marked` for Markdown rendering |
-| Reverse proxy | Nginx (alpine) — proxies `/api/` and `/health` to the backend |
-| Containerization | Docker Compose (separate dev and prod files) |
+| Audio subido | `audios/<job_id>.<ext>` |
+| Transcripción | `transcripts/<job_id>.txt` |
+| Resumen | `outputs/<job_id>-<modo>.md` |
+| Métricas | `outputs/metrics/<job_id>-<modo>.json` |
+| Temporales de ffmpeg | `<job_id>-groq-…/` (se borran al terminar) |
+
+### Proveedores de IA
+
+Gemini vive aislado en `infrastructure/ai/gemini/`. Un registro (`infrastructure/ai/providers.py`) construye el resumidor y el chat según `AI_PROVIDER` (o `USE_PROVIDER`; el primero tiene prioridad; por defecto `gemini`). Ningún otro módulo nombra a Gemini y un test lo impone. Un proveedor desconocido falla al arrancar con la lista de los disponibles.
+
+Añadir un proveedor = un paquete con su resumidor y su chat, más una línea `register_provider` en `providers.py`. Cambiar de proveedor = solo la variable.
 
 ---
 
-## Prerequisites
+## Stack
 
-- Docker and Docker Compose v2
-- Node.js 20+ and npm (only needed when building the frontend outside Docker)
-- A [Groq API key](https://console.groq.com/) for transcription
-- A [Google AI Studio API key](https://aistudio.google.com/app/apikey) for summarization and chat
+| Capa | Tecnología |
+|---|---|
+| Backend | FastAPI 0.116, Uvicorn |
+| Transcripción | Groq API (`whisper-large-v3`, configurable) |
+| Resumen y chat | Gemini (adaptador desacoplado, ver arriba) |
+| Audio | `ffmpeg` / `ffprobe` (binarios del sistema) |
+| Base de datos | SQLAlchemy 2.0 — PostgreSQL 16 (prod) o SQLite (local) |
+| Redis | Presente en compose; reservado para uso futuro |
+| Frontend | React 18, TypeScript 5, Vite 6, `marked` |
+| Proxy | Nginx (alpine): `/api/` y `/health` al backend, SPA para el resto |
+| Contenedores | Docker Compose (dev y prod) |
 
 ---
 
-## Quick Start
+## Requisitos
 
-### 1. Clone and configure
+- Docker y Docker Compose v2.
+- Node.js 20+ y npm (el frontend se compila fuera de Docker con `npm run build`).
+- Clave de [Groq](https://console.groq.com/) (transcripción) y de [Google AI Studio](https://aistudio.google.com/app/apikey) (resumen y chat).
+- Un servidor OAuth2 para el inicio de sesión.
 
-```bash
-git clone <repo-url>
-cd transcriberapp-v2
-cp .env.example .env.dev   # for development
-cp .env.example .env.prod  # for production
-```
+---
 
-Edit both files and set at minimum:
+## Puesta en marcha
 
-```
-GEMINI_API_KEY=<your-google-key>
-GROQ_API_KEY=<your-groq-key>
-SECRET_KEY=<a-long-random-string>
-```
-
-### 2. Development environment
-
-Runs the backend with `--reload` on port **8003** and serves the frontend through Nginx on port **8088**.
+### 1. Configuración
 
 ```bash
-./start-dev.sh
+cp .env.example .env.dev    # desarrollo
+cp .env.example .env.prod   # producción
 ```
 
-The script builds the frontend (`npm run build`), builds the backend Docker image, and starts all services. Equivalent manual command:
+Las claves y los parámetros de los proveedores de IA **no van en estos ficheros**: se leen de `.config/ai-keys.env` (ver [Configuración](#configuración)). Los `.env.*` llevan el resto: base de datos, OAuth2, sesión, límites.
+
+### 2. Desarrollo
 
 ```bash
-(cd frontend && npm run build)
-docker compose -f docker-compose.dev.yml build backend
-docker compose -f docker-compose.dev.yml up -d
+./run_dev.sh            # up (por defecto) | down | restart | logs
 ```
 
-Access the app at `http://localhost:8088`.
+Compila el frontend, construye el backend y levanta el stack con recarga automática. Backend en el puerto **8003**, aplicación en `http://localhost:8088`.
 
-To follow backend logs:
+### 3. Producción
 
 ```bash
-docker compose -f docker-compose.dev.yml logs -f backend
+./run_prod.sh           # up (por defecto) | down | restart | logs
 ```
 
-To stop:
+Nginx (puerto 80), backend, PostgreSQL y Redis. `restart` recompila el frontend y reconstruye la imagen. Los scripts paran el entorno contrario antes de arrancar para evitar conflictos de red.
+
+Los volúmenes del host (`/tmp/audios`, `/tmp/transcripts`, `/tmp/outputs`, `/tmp/outputs/metrics`, `/tmp/data`, `/tmp/logs`) conservan lo generado entre reinicios. **Reiniciar durante un procesado corta el trabajo**: queda como fallido y se puede reintentar.
+
+### 4. Sin Docker
 
 ```bash
-docker compose -f docker-compose.dev.yml down
-```
-
-### 3. Production environment
-
-Runs the backend on port **8002** and the full stack (Nginx, PostgreSQL, Redis) with the frontend served at **http://localhost** (port 80).
-
-```bash
-./start-prod.sh
-```
-
-To stop:
-
-```bash
-docker compose -f docker-compose.yml down
-```
-
-### 4. Local run without Docker
-
-```bash
-# Backend
 python -m venv venv_transcriber
 source venv_transcriber/bin/activate
-pip install -r backend/requirements-dev.txt   # runtime + tests/herramientas (solo runtime: requirements.txt)
+pip install -r backend/requirements-dev.txt   # solo runtime: requirements.txt
 cp .env.example .env
-# Edit .env — POSTGRES_URL defaults to sqlite:///./local.db when unset
 python -m uvicorn backend.src.runner.web:app --host 0.0.0.0 --port 8002 --reload
 
-# Frontend (separate terminal)
-cd frontend
-npm install
-npm run dev
+# Frontend (otra terminal)
+cd frontend && npm install && npm run dev
 ```
 
-The backend auto-creates the SQLite database and runs schema migrations on startup. No separate migration step is required.
+El esquema de la base de datos se crea y migra solo al arrancar.
 
 ---
 
-## Environment Variables
+## Configuración
 
-All variables are loaded from `.env.dev` (dev compose) or `.env.prod` (prod compose). See `.env.example` for the template.
+### Claves y proveedores: `.config/ai-keys.env`
 
-| Variable | Required | Default | Description |
+El compose de producción carga `.config/ai-keys.env` (enlace simbólico `.config` → `~/.config`). La plantilla es `ai-keys.env.example` y no debe contener secretos. La aplicación lee de cada bloque de proveedor (`GEMINI_`, `GROQ_`, `OPENROUTER_`, `NVIDIA_`, `OPENCODE_`, `KILOCODE_`) solo:
+
+| Variable | Uso |
+|---|---|
+| `<PREFIJO>_API_KEY` | Clave del proveedor |
+| `<PREFIJO>_MODEL` | Modelo (Gemini por defecto: `gemini-2.5-flash-lite`) |
+| `<PREFIJO>_API_URL` | Se lee, pero los adaptadores de Gemini no la aplican (apunta al endpoint compatible con OpenAI y usan la API nativa) |
+
+**Valores fijos en la aplicación**, ignorando lo que diga `ai-keys.env`: timeouts, límites de tokens, temperatura, `top_p` y formato de respuesta.
+
+| Parámetro | Resumen | Chat | Transcripción (Groq) |
 |---|---|---|---|
-| `GEMINI_API_KEY` | Yes | — | Google Generative AI API key used for Gemini summarization and streaming chat |
-| `GROQ_API_KEY` | Yes | — | Groq API key used for Whisper audio transcription |
-| `GROQ_API_URL_TTS` | No | `https://api.groq.com/openai/v1` | Base URL for the Groq API |
-| `GROQ_TTS_MODEL` | No | `whisper-large-v3` | Groq model identifier for transcription |
-| `USE_MODEL` | No | `gemini-2.5-flash-lite` | Gemini model identifier for summarization and chat |
-| `LANGUAGE` | No | `es` | Language code passed to Groq Whisper (e.g. `en`, `es`) |
-| `POSTGRES_URL` | No | `sqlite:///./local.db` | SQLAlchemy database URL. Falls back to SQLite when not set |
-| `REDIS_URL` | No | `redis://redis:6379` | Redis connection URL (reserved for future use) |
-| `SECRET_KEY` | Yes | — | Secret key for security purposes. Change before any deployment |
+| Timeout | 120 s | 60 s | 300 s |
+| Tokens máximos | 8192 | 4096 | — |
+| Temperatura | 0.3 | 0.4 | — |
 
----
+Los valores vacíos de la plantilla cuentan como no definidos.
 
-## API Reference
+### Variables principales
 
-Base path for all API routes: `/api/`
-
-### Health
-
-| Method | Path | Description |
+| Variable | Defecto | Descripción |
 |---|---|---|
-| `GET` | `/health` | Returns `{"status": "ok", "service": "TranscriberApp API"}` |
-
-### Audio processing
-
-| Method | Path | Body type | Description |
-|---|---|---|---|
-| `POST` | `/api/process-audio` | `multipart/form-data` | Upload an audio file and return transcription + summary synchronously. Fields: `file` (binary), `mode` (string), `email` (string, optional) |
-| `POST` | `/api/process-text` | JSON | Summarize existing text. Fields: `text`, `mode`, `filename` (optional), `email` (optional) |
-| `POST` | `/api/upload-chunk` | `multipart/form-data` | Upload one chunk of a large file. Fields: `chunk`, `chunkIndex`, `totalChunks`, `uploadId`, `nombre`, `modo`, `email`, `extension` |
-| `POST` | `/api/upload-complete` | `multipart/form-data` | Assemble all chunks and start background processing. Field: `uploadId` |
-| `POST` | `/api/upload-cancel` | `multipart/form-data` | Delete a partial chunked upload. Field: `uploadId` |
-| `GET` | `/api/status/{job_id}` | — | Poll background job status: `pending`, `completed`, or `failed` |
-
-### Transcription history
-
-| Method | Path | Body type | Description |
-|---|---|---|---|
-| `POST` | `/api/transcriptions` | JSON | Save or update a completed transcription record |
-| `GET` | `/api/transcriptions` | — | List last 50 transcriptions for the anonymous user |
-| `GET` | `/api/transcriptions/{job_id}` | — | Retrieve a single transcription with full text and all mode summaries |
-| `PATCH` | `/api/transcriptions/{job_id}` | JSON | Rename a transcription. Field: `audio_filename` |
-| `DELETE` | `/api/transcriptions/{job_id}` | — | Delete a transcription and its associated data |
-
-### Chat
-
-| Method | Path | Body type | Description |
-|---|---|---|---|
-| `POST` | `/api/chat/stream` | JSON | Stream a Gemini chat response (`text/plain` SSE). Fields: `message`, `transcription`, `summaries` (object), `history` (array of `{role, content}`) |
-| `POST` | `/api/conversations` | JSON | Persist a chat message. Fields: `job_id`, `role`, `content` |
-| `GET` | `/api/conversations/{job_id}` | — | Retrieve all conversation messages for a transcription |
-
-**Accepted audio formats:** `.mp3`, `.webm`, `.wav`, `.m4a`, `.ogg`
-
-**Valid mode values:** `resumen`, `tecnico`, `ejecutivo`, `refinamiento`, `bullet`, `comparative`, `product_manager`, `project_manager`, `quality_assurance`
+| `AI_PROVIDER` / `USE_PROVIDER` | `gemini` | Proveedor de IA (`AI_PROVIDER` tiene prioridad) |
+| `GROQ_API_KEY` | — | Clave de transcripción |
+| `GROQ_TTS_MODEL` | `whisper-large-v3` | Modelo de transcripción |
+| `GROQ_API_URL_TTS` | `https://api.groq.com/openai/v1/audio/transcriptions` | Endpoint de transcripción |
+| `LANGUAGE` | `es` | Idioma que se pasa a Whisper |
+| `POSTGRES_URL` / `DATABASE_URL` | `sqlite:///./local.db` | Base de datos |
+| `SESSION_SECRET` | — | **Obligatoria.** Firma de la cookie de sesión |
+| `CORS_ALLOWED_ORIGINS` | vacío | Orígenes CORS separados por comas |
+| `PUBLIC_OAUTH2_URL`, `OAUTH2_URL`, `OAUTH2_CLIENT_ID`, `OAUTH2_CLIENT_SECRET`, `PUBLIC_REDIRECT_URI` | — | Servidor OAuth2 (URL pública, interna, cliente y redirección) |
+| `OAUTH2_TOKEN_ENDPOINT`, `OAUTH2_USERINFO_ENDPOINT` | `/oauth2/token`, `/userinfo` | Rutas del servidor OAuth2 |
+| `MAX_UPLOAD_MB` / `MAX_CHUNK_MB` | `500` / `8` | Límites de subida (total y por parte) |
+| `MAX_CONCURRENT_JOBS` | `2` | Trabajos simultáneos |
+| `APP_BASE_DIR` | `/app` | Base de `transcripts/` y `outputs/` |
+| `UPLOADS_TEMP_DIR` | `/tmp/audios_chunks` | Zona temporal de subidas |
+| `LOG_LEVEL` | `INFO` | Nivel de log |
 
 ---
 
-## Project Structure
+## API
+
+Todas las rutas `/api/*` (salvo las de autenticación) requieren sesión.
+
+**Salud:** `GET /health`.
+
+**Autenticación**
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/auth/oauth2/start` | Inicia el flujo OAuth2 |
+| `GET` | `/oauth/callback` | Retorno del servidor OAuth2 |
+| `GET` | `/api/auth/check` | Comprueba la sesión |
+| `POST` | `/api/auth/logout` | Cierra la sesión |
+
+**Procesamiento**
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/process-audio` | Sube un audio y lo procesa en segundo plano; devuelve `job_id` |
+| `POST` | `/api/process-text` | Resume un texto ya transcrito |
+| `POST` | `/api/upload-chunk` | Sube una parte de un fichero grande |
+| `GET` | `/api/upload-status/{upload_id}` | Partes ya recibidas (para reanudar) |
+| `POST` | `/api/upload-complete` | Ensambla las partes y encola el trabajo |
+| `POST` | `/api/upload-cancel` | Descarta una subida parcial |
+| `GET` | `/api/status/{job_id}` | Estado, transcripción, resumen y error del trabajo |
+| `POST` | `/api/retry-summary/{job_id}` | Reintenta solo el resumen con la transcripción guardada |
+| `POST` | `/api/retry-audio/{job_id}` | Reintenta todo con el audio guardado en el servidor |
+
+**Historial y conversaciones**
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/transcriptions` | Guarda o actualiza un registro |
+| `GET` | `/api/transcriptions` | Últimas 50 transcripciones del usuario |
+| `GET` | `/api/transcriptions/{job_id}` | Registro completo |
+| `PATCH` | `/api/transcriptions/{job_id}` | Renombra |
+| `DELETE` | `/api/transcriptions/{job_id}` | Elimina el registro **y todos los ficheros del trabajo** |
+| `POST` | `/api/conversations` | Guarda un mensaje de chat |
+| `GET` | `/api/conversations/{job_id}` | Mensajes de un trabajo |
+| `POST` | `/api/chat/stream` | Respuesta del chat en streaming (SSE) |
+
+**Formatos de audio:** `.mp3`, `.webm`, `.wav`, `.m4a`, `.ogg`.
+
+---
+
+## Estructura
 
 ```
 transcriberapp-v2/
 ├── backend/
-│   ├── requirements.txt          # dependencias de producción
-│   ├── requirements-dev.txt      # + pytest, flake8, yt-dlp
-│   └── src/
-│       ├── application/
-│       │   └── use_cases.py          # ProcessAudioUseCase, ProcessTextUseCase
-│       ├── domain/
-│       │   ├── entities.py           # TranscriptionJob, AudioFile, ProcessingResult
-│       │   ├── ports.py              # AudioTranscriberPort, AISummarizerPort
-│       │   └── exceptions.py
-│       ├── infrastructure/
-│       │   ├── ai/
-│       │   │   └── gemini_ai_summarizer.py   # All nine mode prompts + Gemini client
-│       │   ├── transcription/
-│       │   │   └── groq_audio_transcriber.py # Whisper via Groq, chunked ffmpeg support
-│       │   ├── persistence/
-│       │   │   ├── models.py         # SQLAlchemy models: User, Transcription, TranscriptionMode, Conversation
-│       │   │   └── repositories.py
-│       │   ├── email/
-│       │   │   └── system_email_sender.py
-│       │   ├── file_processing/
-│       │   ├── job_status/
-│       │   ├── validation/
-│       │   └── dependency_injection.py
-│       ├── runner/
-│       │   └── web.py                # FastAPI app — all endpoints
-│       └── config.py
-│   └── tests/
-├── frontend/
+│   ├── requirements.txt / requirements-dev.txt
 │   ├── src/
-│   │   ├── components/
-│   │   │   ├── AudioRecorder.tsx     # Record + chunked file upload
-│   │   │   ├── ChatPanel.tsx         # Streaming chat UI
-│   │   │   ├── FormConfig.tsx        # Mode selector + email field
-│   │   │   ├── Header.tsx
-│   │   │   ├── HistoryPanel.tsx      # Slide-in history with rename/delete
-│   │   │   ├── ResultsPanel.tsx      # Markdown summary tabs
-│   │   │   └── SessionSetup.tsx      # Session name input
-│   │   ├── context/
-│   │   │   └── AppContext.tsx
-│   │   ├── pages/
-│   │   │   ├── Login.tsx
-│   │   │   └── MainApp.tsx           # Top-level page component
-│   │   ├── App.tsx
-│   │   └── main.tsx
-│   ├── package.json
-│   └── tsconfig.json
-├── docker-compose.yml                # Production: Nginx + backend + PostgreSQL + Redis
-├── docker-compose.dev.yml            # Development: same stack, hot-reload, different ports
-├── Dockerfile                        # Backend production image (python:3.12-slim + ffmpeg)
-├── Dockerfile.dev                    # Backend development image
-├── Dockerfile.frontend               # Frontend multi-stage build (node:20-alpine + nginx:alpine)
-├── nginx.conf                        # Reverse proxy: /api/ → backend:8000, SPA fallback
-├── start-dev.sh                      # Build frontend + start dev compose
-├── start-prod.sh                     # Build frontend + start prod compose
-└── .env.example                      # Environment variable template
+│   │   ├── domain/            # entidades, puertos, modos, convención de nombres (job_files.py)
+│   │   ├── application/       # audio_jobs, summary_retry, uploads, history, chat, use_cases
+│   │   ├── infrastructure/
+│   │   │   ├── ai/            # providers.py (registro) + gemini/ + prompts
+│   │   │   ├── transcription/ # Groq + ffmpeg
+│   │   │   ├── persistence/   # SQLAlchemy: modelos, repositorios, historial, migraciones
+│   │   │   ├── storage/       # audios, subidas por partes, borrado de ficheros de un trabajo
+│   │   │   ├── output/        # transcripciones, resúmenes y métricas
+│   │   │   ├── email/ job_status/ validation/ file_processing/ logging/
+│   │   │   ├── settings.py    # configuración leída del entorno (Settings, ProviderConfig)
+│   │   │   └── dependency_injection.py
+│   │   ├── web/               # autenticación, CSRF, esquemas
+│   │   └── runner/web.py      # app FastAPI y raíz de composición
+│   └── tests/
+├── frontend/src/              # components, pages, context, hooks, styles
+├── docker-compose.yml / docker-compose.dev.yml
+├── Dockerfile / Dockerfile.dev / Dockerfile.frontend
+├── nginx.conf
+├── run_dev.sh / run_prod.sh
+└── .env.example
 ```
 
 ---
 
-## Running Tests
+## Tests
 
 ```bash
 source venv_transcriber/bin/activate
 pytest backend/tests/ -v
 ```
 
-Coverage report:
+Con cobertura:
 
 ```bash
 pytest backend/tests/ --cov=backend/src --cov-report=html
-# Open htmlcov/index.html
 ```
 
 ---
 
-## Contributing
+## Cómo contribuir
 
-1. Fork the repository and create a feature branch.
-2. Follow the conventions in `CLAUDE.md`: surgical changes, minimum code, no speculative features.
-3. Ensure existing tests pass and add tests for new behavior.
-4. Open a pull request describing what changed and why.
+1. Cada corrección o funcionalidad va en su **propia rama** y con **commits atómicos**.
+2. Desarrollo guiado por tests (TDD): primero el test en rojo, luego el código.
+3. Tras comprobar que funciona, se fusiona en `main` y se borra la rama.
+4. Sigue las convenciones de `CLAUDE.md`: cambios quirúrgicos, el mínimo código necesario, sin funcionalidades especulativas.
 
 ---
 
-## License
+## Licencia
 
-MIT License. See [LICENSE](LICENSE) for details.
+MIT.
