@@ -33,6 +33,8 @@ function MainAppContent() {
   const [historyTranscription, setHistoryTranscription] = useState<string | null>(null)
 
   const [activeMode, setActiveMode] = useState<string | null>(null)
+  // failed job whose transcription is stored on the server: only the summary needs to be retried
+  const [retryJobId, setRetryJobId] = useState<string | null>(null)
   const pollingRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const isSessionActive = sessionName.length >= 5
@@ -70,6 +72,7 @@ function MainAppContent() {
         } else if (data.status === 'failed') {
           setIsProcessing(false)
           setStatusText(`❌ Error: ${data.error || 'El procesamiento falló'}`)
+          setRetryJobId(data.transcription ? jobId : null)
         } else {
           pollingRef.current = setTimeout(check, 3000)
         }
@@ -79,6 +82,29 @@ function MainAppContent() {
     }
 
     check()
+  }
+
+  const handleRetrySummary = async () => {
+    if (!retryJobId) return
+    const jobId = retryJobId
+    setRetryJobId(null)
+    setIsProcessing(true)
+    setStatusText('Reintentando el resumen con la transcripción guardada…')
+    try {
+      const res = await fetch(`/api/retry-summary/${jobId}`, { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.job_id) {
+        pollJobStatus(jobId)
+      } else {
+        setIsProcessing(false)
+        setRetryJobId(jobId)
+        setStatusText(`❌ Error: ${data.error || data.detail || 'No se pudo reintentar el resumen.'}`)
+      }
+    } catch (err: any) {
+      setIsProcessing(false)
+      setRetryJobId(jobId)
+      setStatusText(`❌ Error de red: ${err.message}`)
+    }
   }
 
   const saveToDb = async (result: ProcessingResult, jobId: string) => {
@@ -230,6 +256,15 @@ function MainAppContent() {
         )}
         <div className="process-section">
           {statusText && <p className="status-message">{statusText}</p>}
+          {retryJobId && !isProcessing && (
+            <button
+              className="btn btn-primary"
+              onClick={handleRetrySummary}
+              title="Vuelve a generar solo el resumen; la transcripción ya está guardada y no se repite"
+            >
+              🔄 Reintentar resumen
+            </button>
+          )}
           <button
             className="btn btn-primary btn-process"
             onClick={handleProcess}
