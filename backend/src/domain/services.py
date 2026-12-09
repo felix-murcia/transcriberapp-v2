@@ -16,7 +16,7 @@ from backend.src.domain.ports import (
     AISummarizerPort
 )
 from backend.src.domain.entities import TranscriptionJob, ProcessingResult
-from backend.src.domain.exceptions import AudioValidationError
+from backend.src.domain.exceptions import AudioValidationError, SummarizationError
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +77,10 @@ class TranscriptionService:
 
             # 5. Summarize with AI
             logger.info("Resumiendo con modo=%s", job.mode)
-            summary_output = self.summarizer.summarize(transcription_text, job.mode)
+            try:
+                summary_output = self.summarizer.summarize(transcription_text, job.mode)
+            except Exception as exc:
+                raise SummarizationError(str(exc), transcription_text) from exc
             logger.info("Resumen obtenido (%d caracteres)", len(summary_output))
             job.summary_output = summary_output
 

@@ -152,7 +152,8 @@ class TranscriptionHistoryPort(ABC):
     def finish_job(self, job_id: str, *, transcription_text: Optional[str], summary_output: Optional[str]) -> None: ...
 
     @abstractmethod
-    def fail_job(self, job_id: str, error_message: str) -> None: ...
+    def fail_job(self, job_id: str, error_message: str, transcription_text: Optional[str] = None) -> None:
+        """Mark a job failed; ``transcription_text`` keeps an already-paid transcription for a later retry."""
 
     @abstractmethod
     def list_messages(self, owner: str, job_id: str) -> Optional[List[ConversationMessage]]:

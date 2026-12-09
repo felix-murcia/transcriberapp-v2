@@ -16,10 +16,11 @@ class FakeHistory:
     def finish_job(self, job_id, *, transcription_text, summary_output):
         self.events.append(("finish", job_id, transcription_text, summary_output))
 
-    def fail_job(self, job_id, error_message):
+    def fail_job(self, job_id, error_message, transcription_text=None):
         if self.fail_marking:
             raise RuntimeError("db down")
         self.events.append(("fail", job_id, error_message))
+        self.kept_transcriptions = getattr(self, "kept_transcriptions", []) + [transcription_text]
 
 
 class FakeLibrary:
@@ -107,6 +108,21 @@ def test_notifier_and_delete_failures_do_not_fail_the_job():
 def test_failure_while_marking_failed_is_swallowed():
     svc, *_ = build(history=FakeHistory(fail_marking=True), processor=FakeProcessor(raises=RuntimeError("x")))
     svc.run("ana", "j1", "reunion", "resumen", None)  # must not raise
+
+
+def test_failed_summary_keeps_the_transcription_in_the_history():
+    from backend.src.domain.exceptions import SummarizationError
+
+    svc, history, *_ = build(processor=FakeProcessor(raises=SummarizationError("sin crédito", "texto transcrito")))
+    svc.run("ana", "j1", "reunion", "resumen", None)
+    assert history.events[-1] == ("fail", "j1", "sin crédito")
+    assert history.kept_transcriptions == ["texto transcrito"]
+
+
+def test_other_failures_keep_no_transcription():
+    svc, history, *_ = build(processor=FakeProcessor(raises=RuntimeError("x")))
+    svc.run("ana", "j1", "reunion", "resumen", None)
+    assert history.kept_transcriptions == [None]
 
 
 # --- single-request intake (POST /api/process-audio): save now, process in background ---

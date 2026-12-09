@@ -60,7 +60,7 @@ class AudioJobService:
         except Exception as exc:
             logger.exception(f"[JOB {job_id}] Fallo procesando el audio")
             try:
-                self.history.fail_job(job_id, str(exc))
+                self.history.fail_job(job_id, str(exc), transcription_text=getattr(exc, "transcription_text", None))
             except Exception:
                 logger.exception(f"[JOB {job_id}] No se pudo marcar el job como fallido")
 

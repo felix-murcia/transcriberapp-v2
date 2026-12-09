@@ -144,9 +144,10 @@ class SQLAlchemyTranscriptionHistory(TranscriptionHistoryPort):
             )
             session.commit()
 
-    def fail_job(self, job_id, error_message):
+    def fail_job(self, job_id, error_message, transcription_text=None):
+        extra = {"transcription_text": transcription_text} if transcription_text else {}
         with self._session_factory() as session:
-            TranscriptionRepository(session).update_status(job_id, "failed", error_message=error_message)
+            TranscriptionRepository(session).update_status(job_id, "failed", error_message=error_message, **extra)
             session.commit()
 
     def list_messages(self, owner, job_id) -> Optional[List[ConversationMessage]]:
