@@ -12,11 +12,7 @@ from uuid import uuid4
 from datetime import datetime
 
 from backend.src.web.auth.routes import router as auth_router
-
-
-def _require_auth(request: Request):
-    if not request.cookies.get("logged_in"):
-        raise HTTPException(status_code=401, detail="Autenticación requerida")
+from backend.src.web.auth.dependencies import require_user
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -116,7 +112,7 @@ app.add_middleware(
 app.include_router(auth_router)
 
 # Router for protected endpoints — all require logged_in cookie
-_api = APIRouter(dependencies=[Depends(_require_auth)])
+_api = APIRouter(dependencies=[Depends(require_user)])
 
 # Directorio temporal para chunks
 UPLOADS_TEMP_DIR = os.getenv("UPLOADS_TEMP_DIR", "/tmp/audios_chunks")
