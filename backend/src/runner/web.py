@@ -21,6 +21,9 @@ from backend.src.web.schemas import (
 )
 from backend.src.web.uploads import normalize_extension, safe_audio_stem, upload_dir_for
 
+from backend.src.application.history import TranscriptionHistoryService
+from backend.src.domain.exceptions import InvalidRequestError, JobNotFoundError
+from backend.src.infrastructure.persistence.history import SQLAlchemyTranscriptionHistory
 from backend.src.application.use_cases import ProcessAudioUseCase, ProcessTextUseCase
 from backend.src.infrastructure.email.system_email_sender import send_transcription_email
 from backend.src.infrastructure.dependency_injection import (
@@ -48,13 +51,23 @@ def get_transcription_service():
     return create_transcription_service()
 
 
+@functools.lru_cache(maxsize=1)
+def get_history_service() -> TranscriptionHistoryService:
+    return TranscriptionHistoryService(SQLAlchemyTranscriptionHistory(get_session))
+
+
+def owner_of(user: dict) -> str:
+    """Stable owner key of the authenticated user (same one used for the local user row)."""
+    return user.get("email") or f"{user.get('sub')}@oauth"
+
+
 def get_db():
     return get_session()
 
 
 def get_or_create_user(db, user: dict) -> int:
     """Return the local user_id for the authenticated user, creating it if needed."""
-    email = user.get("email") or f"{user.get('sub')}@oauth"
+    email = owner_of(user)
     repo = UserRepository(db)
     local = repo.get_by_email(email)
     if not local:
@@ -68,6 +81,16 @@ app = FastAPI(
     description="API for audio transcription and text summarization",
     version="1.0.0",
 )
+
+
+@app.exception_handler(JobNotFoundError)
+async def _job_not_found(_request, _exc):
+    return JSONResponse(status_code=404, content={"detail": "Not found"})
+
+
+@app.exception_handler(InvalidRequestError)
+async def _invalid_request(_request, exc):
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
 @app.on_event("startup")
@@ -518,142 +541,72 @@ def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: st
 
 @_api.post("/api/transcriptions")
 def save_transcription(payload: SaveTranscriptionIn, user: dict = Depends(require_user)):
-    """Persist a completed transcription to the database.
+    """Persist a completed transcription.
 
-    All processings under the same audio_filename are grouped into one Transcription record.
-    Each mode's summary is stored as a separate TranscriptionMode row.
+    All processings under the same audio_filename are grouped into one record;
+    each mode's summary is stored separately.
     """
-    db = get_db()
-    try:
-        user_id = get_or_create_user(db, user)
-        tr_repo = TranscriptionRepository(db)
-        mode_repo = TranscriptionModeRepository(db)
+    job_id = get_history_service().save(
+        owner_of(user),
+        job_id=payload.job_id,
+        audio_filename=payload.audio_filename or "unknown",
+        mode=payload.mode or "resumen",
+        transcription_text=payload.transcription_text,
+        summary_output=payload.summary_output or "",
+        email=payload.email,
+        audio_path=payload.audio_path,
+    )
+    return {"ok": True, "job_id": job_id}
 
-        audio_filename = payload.audio_filename or "unknown"
-        mode = payload.mode or "resumen"
-        transcription_text = payload.transcription_text
-        summary_output = payload.summary_output or ""
-        email = payload.email
 
-        existing_by_job = tr_repo.get_by_job_id(payload.job_id) if payload.job_id else None
-        if existing_by_job and existing_by_job.user_id != user_id:
-            raise HTTPException(status_code=404, detail="Not found")
-        existing = existing_by_job or tr_repo.get_by_filename_and_user(audio_filename, user_id)
-
-        if existing:
-            existing.status = "completed"
-            existing.audio_filename = audio_filename
-            if transcription_text:
-                existing.transcription_text = transcription_text
-            mode_repo.add_or_update(existing.id, mode, summary_output)
-            db.commit()
-            return {"ok": True, "job_id": existing.job_id}
-        else:
-            job_id = payload.job_id or str(uuid4())
-            tr = tr_repo.create(
-                user_id=user_id,
-                job_id=job_id,
-                audio_filename=audio_filename,
-                audio_path=payload.audio_path,
-                mode=mode,
-                email=email,
-            )
-            tr_repo.update_status(job_id, "completed", transcription_text=transcription_text, summary_output=summary_output)
-            mode_repo.add_or_update(tr.id, mode, summary_output)
-            db.commit()
-            return {"ok": True, "job_id": job_id}
-    finally:
-        db.close()
+def _iso(value):
+    return value.isoformat() if value else None
 
 
 @_api.get("/api/transcriptions")
 def list_transcriptions(user: dict = Depends(require_user)):
     """List the authenticated user's transcriptions."""
-    db = get_db()
-    try:
-        user_id = get_or_create_user(db, user)
-        tr_repo = TranscriptionRepository(db)
-        mode_repo = TranscriptionModeRepository(db)
-        items = tr_repo.list_by_user(user_id, limit=50)
-        res = []
-        for t in items:
-            s_dict = mode_repo.summaries_dict(t.id)
-            if t.mode and getattr(t, "summary_output", None) and t.mode not in s_dict:
-                s_dict[t.mode] = t.summary_output
-            res.append({
-                "job_id": t.job_id,
-                "audio_filename": t.audio_filename,
-                "mode": t.mode,
-                "status": t.status,
-                "summaries": s_dict,
-                "created_at": t.created_at.isoformat() if t.created_at else None,
-            })
-        return res
-    finally:
-        db.close()
+    return [
+        {
+            "job_id": t.job_id,
+            "audio_filename": t.audio_filename,
+            "mode": t.mode,
+            "status": t.status,
+            "summaries": t.summaries,
+            "created_at": _iso(t.created_at),
+        }
+        for t in get_history_service().list(owner_of(user))
+    ]
 
 
 @_api.get("/api/transcriptions/{job_id}")
 def get_transcription(job_id: str, user: dict = Depends(require_user)):
     """Get a single transcription with full content."""
-    db = get_db()
-    try:
-        tr_repo = TranscriptionRepository(db)
-        mode_repo = TranscriptionModeRepository(db)
-        tr = tr_repo.get_by_job_id_for_user(job_id, get_or_create_user(db, user))
-        if not tr:
-            raise HTTPException(status_code=404, detail="Not found")
-        s_dict = mode_repo.summaries_dict(tr.id)
-        if tr.mode and getattr(tr, "summary_output", None) and tr.mode not in s_dict:
-            s_dict[tr.mode] = tr.summary_output
-
-        return {
-            "job_id": tr.job_id,
-            "audio_filename": tr.audio_filename,
-            "mode": tr.mode,
-            "status": tr.status,
-            "transcription_text": tr.transcription_text,
-            "summary_output": tr.summary_output,
-            "summaries": s_dict,
-            "created_at": tr.created_at.isoformat() if tr.created_at else None,
-        }
-    finally:
-        db.close()
+    t = get_history_service().get(owner_of(user), job_id)
+    return {
+        "job_id": t.job_id,
+        "audio_filename": t.audio_filename,
+        "mode": t.mode,
+        "status": t.status,
+        "transcription_text": t.transcription_text,
+        "summary_output": t.summary_output,
+        "summaries": t.summaries,
+        "created_at": _iso(t.created_at),
+    }
 
 
 @_api.patch("/api/transcriptions/{job_id}")
 def rename_transcription(job_id: str, payload: RenameTranscriptionIn, user: dict = Depends(require_user)):
     """Rename a transcription (audio_filename)."""
-    new_name = (payload.audio_filename or "").strip()
-    if not new_name:
-        raise HTTPException(status_code=400, detail="audio_filename required")
-    db = get_db()
-    try:
-        repo = TranscriptionRepository(db)
-        tr = repo.get_by_job_id_for_user(job_id, get_or_create_user(db, user))
-        if not tr:
-            raise HTTPException(status_code=404, detail="Not found")
-        tr.audio_filename = new_name
-        db.commit()
-        return {"ok": True}
-    finally:
-        db.close()
+    get_history_service().rename(owner_of(user), job_id, payload.audio_filename or "")
+    return {"ok": True}
 
 
 @_api.delete("/api/transcriptions/{job_id}")
 def delete_transcription(job_id: str, user: dict = Depends(require_user)):
     """Delete a transcription."""
-    db = get_db()
-    try:
-        repo = TranscriptionRepository(db)
-        tr = repo.get_by_job_id_for_user(job_id, get_or_create_user(db, user))
-        if not tr:
-            raise HTTPException(status_code=404, detail="Not found")
-        repo.delete(job_id)
-        db.commit()
-        return {"ok": True}
-    finally:
-        db.close()
+    get_history_service().delete(owner_of(user), job_id)
+    return {"ok": True}
 
 
 # =============================================================================
@@ -663,40 +616,14 @@ def delete_transcription(job_id: str, user: dict = Depends(require_user)):
 @_api.post("/api/conversations")
 def add_conversation_message(payload: ConversationMessageIn, user: dict = Depends(require_user)):
     """Add a message to a transcription's conversation."""
-    db = get_db()
-    try:
-        tr_repo = TranscriptionRepository(db)
-        tr = tr_repo.get_by_job_id_for_user(payload.job_id, get_or_create_user(db, user))
-        if not tr:
-            raise HTTPException(status_code=404, detail="Transcription not found")
-
-        conv_repo = ConversationRepository(db)
-        msg = conv_repo.add_message(
-            transcription_id=tr.id,
-            role=payload.role,
-            content=payload.content,
-        )
-        db.commit()
-        return {"ok": True, "id": msg.id}
-    finally:
-        db.close()
+    get_history_service().add_message(owner_of(user), payload.job_id, payload.role, payload.content)
+    return {"ok": True}
 
 
 @_api.get("/api/conversations/{job_id}")
 def get_conversation(job_id: str, user: dict = Depends(require_user)):
     """Get all messages for a transcription's conversation."""
-    db = get_db()
-    try:
-        tr_repo = TranscriptionRepository(db)
-        tr = tr_repo.get_by_job_id_for_user(job_id, get_or_create_user(db, user))
-        if not tr:
-            raise HTTPException(status_code=404, detail="Transcription not found")
-
-        conv_repo = ConversationRepository(db)
-        msgs = conv_repo.list_by_transcription(tr.id)
-        return [{"role": m.role, "content": m.content} for m in msgs]
-    finally:
-        db.close()
+    return [{"role": m.role, "content": m.content} for m in get_history_service().conversation(owner_of(user), job_id)]
 
 
 # =============================================================================

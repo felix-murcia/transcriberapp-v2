@@ -1,0 +1,72 @@
+"""SQLAlchemy adapter honours the TranscriptionHistoryPort contract (C3/A1)."""
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from backend.src.application.history import TranscriptionHistoryService
+from backend.src.domain.exceptions import JobNotFoundError
+from backend.src.infrastructure.persistence.history import SQLAlchemyTranscriptionHistory
+from backend.src.infrastructure.persistence.models import Base
+
+
+@pytest.fixture
+def svc():
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    return TranscriptionHistoryService(SQLAlchemyTranscriptionHistory(sessionmaker(bind=engine)))
+
+
+def save(svc, owner="ana@x.com", **kw):
+    data = dict(job_id=None, audio_filename="a.mp3", mode="resumen", transcription_text="texto",
+                summary_output="R", email=None, audio_path=None)
+    data.update(kw)
+    return svc.save(owner, **data)
+
+
+def test_roundtrip_with_grouped_modes(svc):
+    job_id = save(svc)
+    assert save(svc, mode="tecnico", summary_output="T", transcription_text="") == job_id
+    rec = svc.get("ana@x.com", job_id)
+    assert rec.summaries == {"resumen": "R", "tecnico": "T"}
+    assert rec.transcription_text == "texto" and rec.status == "completed" and rec.created_at is not None
+
+
+def test_listing_is_scoped_to_owner_and_newest_first(svc):
+    first = save(svc, audio_filename="uno.mp3")
+    second = save(svc, audio_filename="dos.mp3")
+    save(svc, owner="bob@x.com", audio_filename="bob.mp3")
+    assert [r.job_id for r in svc.list("ana@x.com")] == [second, first]
+
+
+def test_other_users_job_is_invisible_and_cannot_be_overwritten(svc):
+    job_id = save(svc)
+    with pytest.raises(JobNotFoundError):
+        svc.get("bob@x.com", job_id)
+    with pytest.raises(JobNotFoundError):
+        save(svc, owner="bob@x.com", job_id=job_id)
+    with pytest.raises(JobNotFoundError):
+        svc.delete("bob@x.com", job_id)
+    assert svc.get("ana@x.com", job_id).summaries == {"resumen": "R"}
+
+
+def test_rename_delete_and_conversation(svc):
+    job_id = save(svc)
+    svc.rename("ana@x.com", job_id, "nuevo.mp3")
+    assert svc.get("ana@x.com", job_id).audio_filename == "nuevo.mp3"
+    svc.add_message("ana@x.com", job_id, "user", "hola")
+    svc.add_message("ana@x.com", job_id, "assistant", "qué tal")
+    assert [(m.role, m.content) for m in svc.conversation("ana@x.com", job_id)] == [("user", "hola"), ("assistant", "qué tal")]
+    svc.delete("ana@x.com", job_id)
+    with pytest.raises(JobNotFoundError):
+        svc.get("ana@x.com", job_id)
+
+
+def test_legacy_summary_output_is_exposed_when_mode_row_missing(svc):
+    job_id = save(svc)
+    from backend.src.infrastructure.persistence.models import TranscriptionMode
+    adapter = svc.history
+    with adapter._session_factory() as s:
+        s.query(TranscriptionMode).delete()
+        s.commit()
+    assert svc.get("ana@x.com", job_id).summaries == {"resumen": "R"}
