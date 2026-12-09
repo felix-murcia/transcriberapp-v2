@@ -50,3 +50,9 @@ def test_shared_rules_come_from_partials_and_appear_in_every_team_prompt():
         assert (TEMPLATES / "_markers.j2").read_text() in text
         assert (TEMPLATES / "_empty_section.j2").read_text() in text
         assert (TEMPLATES / "_output_only.j2").read_text() in text
+
+
+def test_every_summary_prompt_sets_the_output_language():
+    marker = (TEMPLATES / "_language.j2").read_text()
+    for mode in prompts.SUMMARY_MODES:
+        assert marker in prompts.prompt_for(mode)
