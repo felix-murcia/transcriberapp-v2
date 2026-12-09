@@ -6,8 +6,8 @@ Método: lectura estática del código. No se ejecutó la aplicación ni la suit
 
 ## Estado de las correcciones
 
-Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6, M8 (path traversal y propiedad de las subidas), y de A6 y B1 la parte de `print` del servicio de dominio.
-Pendientes: C3, A1, resto de A6, M1, M5, M7, M9, B2–B8, CSRF y límite de tamaño total de subida.
+Resueltos y fusionados en `main` (cada uno en su rama, con TDD): C1, C2, A2, A3, A4, A5, M2, M3, M4, M6 (path traversal y propiedad de las subidas), M8, M9, y de A6 y B1 la parte de `print` del servicio de dominio.
+Pendientes: C3, A1, resto de A6, M1, M5, M7 (parcial), B2–B8, CSRF y límite de tamaño total de subida.
 
 ## Resumen ejecutivo
 
@@ -17,7 +17,7 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 |-----------|----------|
 | Crítica   | 3 (2 resueltas) |
 | Alta      | 6 (4 resueltas) |
-| Media     | 9 (5 resueltas) |
+| Media     | 9 (6 resueltas) |
 | Baja      | 8 |
 
 ---
@@ -126,7 +126,7 @@ La estructura de carpetas aparenta una arquitectura hexagonal (`domain/ports.py`
 - `runner/web.py:41-83`: `ALTER TABLE` + migración de datos con SQL en crudo, ejecutados al importar el módulo (también en tests y workers). Usa `summaries::text` (solo PostgreSQL) en una rama que corre también con SQLite; las excepciones se silencian con `pass`. Usar Alembic o un script de migración explícito.
 - `Base.metadata.create_all` en import tiene el mismo problema.
 
-### M9. Uso de `datetime.utcnow()` / `datetime.now()` mezclados
+### ✅ M9. Uso de `datetime.utcnow()` / `datetime.now()` mezclados — RESUELTO
 - `models.py` y `repositories.py` usan `utcnow` (naive, obsoleto desde Python 3.12); `entities.py` usa `now()` local. Los timestamps de dominio y persistencia no son comparables. Inyectar un `Clock` o usar `datetime.now(timezone.utc)`.
 
 ---
