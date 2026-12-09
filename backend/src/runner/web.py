@@ -58,6 +58,7 @@ def get_audio_job_service() -> AudioJobService:
         library=LocalAudioLibrary("audios"),
         processor=ProcessAudioUseCase(get_transcription_service()),
         notifier=SystemEmailNotifier(),
+        max_concurrent=get_settings().max_concurrent_jobs,
     )
 
 

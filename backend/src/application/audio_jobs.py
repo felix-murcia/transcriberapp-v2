@@ -1,5 +1,6 @@
 """Background processing of an uploaded audio: register, process, persist, notify, clean up."""
 import logging
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -22,7 +23,7 @@ def _notify(notifier, email, result, mode, job_id) -> None:
 
 
 class AudioJobService:
-    def __init__(self, history, library, processor, notifier):
+    def __init__(self, history, library, processor, notifier, max_concurrent: int = 2):
         """
         history:   TranscriptionHistoryPort (job lifecycle methods)
         library:   AudioLibraryPort (find / delete the uploaded audio)
@@ -33,6 +34,8 @@ class AudioJobService:
         self.library = library
         self.processor = processor
         self.notifier = notifier
+        # Each job spawns ffmpeg and calls external APIs: cap how many run at once; the rest wait queued.
+        self._slots = threading.BoundedSemaphore(max_concurrent)
 
     def run(
         self, owner: str, job_id: str, name: str, mode: str, email: Optional[str], audio_key: Optional[str] = None,
@@ -44,7 +47,8 @@ class AudioJobService:
             if not audio_path:
                 raise FileNotFoundError(f"Audio file not found: {name}")
 
-            result = self.processor.execute(audio_path=audio_path, mode=mode, email=email, job_id=job_id)
+            with self._slots:
+                result = self.processor.execute(audio_path=audio_path, mode=mode, email=email, job_id=job_id)
             if not result.success:
                 self.history.fail_job(job_id, result.error or "Unknown error")
             else:
