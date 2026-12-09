@@ -79,8 +79,8 @@ def test_technical_prompt_does_not_ask_to_guess_versions():
 
 
 def test_summary_prompts_stay_within_a_token_budget():
-    """Guards against filler creeping back in: all summary prompts together stay under ~22k characters."""
-    assert sum(len(prompts.prompt_for(m)) for m in prompts.SUMMARY_MODES) <= 22000
+    """Guards against filler creeping back in: all summary prompts together stay under ~22.6k characters (examples included)."""
+    assert sum(len(prompts.prompt_for(m)) for m in prompts.SUMMARY_MODES) <= 22600
 
 
 def test_default_point_limits_are_unchanged():
@@ -98,3 +98,8 @@ def test_point_limits_can_be_overridden_per_call():
 def test_overriding_does_not_leak_into_the_default_prompt():
     prompts.prompt_for("bullet", max_points=5)
     assert "12 puntos" in prompts.prompt_for("bullet")
+
+
+def test_team_prompts_show_a_filled_example_row_for_their_main_table():
+    for mode in ("comparative", "product_manager", "project_manager", "quality_assurance"):
+        assert "Ejemplo de fila:" in prompts.prompt_for(mode), mode
