@@ -93,6 +93,11 @@ class ChunkedUploadService:
         self.store.assemble(owner, upload_id, name, normalize_extension(meta.get("extension") or "webm"))
         return CompletedUpload(name=name, mode=mode, email=meta.get("email") or None)
 
+    def received(self, owner, upload_id) -> list:
+        """Chunk indices already stored, so an interrupted client can resume."""
+        validate_upload_id(upload_id)
+        return self.store.received_indices(owner, upload_id)
+
     def cancel(self, owner, upload_id) -> None:
         self._require(owner, upload_id)
         self.store.discard(owner, upload_id)

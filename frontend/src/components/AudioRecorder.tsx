@@ -1,5 +1,11 @@
 import { useRef, useState } from 'react'
 
+async function fingerprint(text: string): Promise<string> {
+  if (!crypto.subtle) return text.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60)
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return [...new Uint8Array(digest)].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
 const CHUNK_SIZE = 1024 * 1024 * 5 // 5MB (server accepts up to MAX_CHUNK_MB, 8 by default)
 
 interface AudioRecorderProps {
@@ -68,9 +74,10 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
   const uploadChunks = async (file: Blob, filename: string) => {
     const totalChunks = Math.ceil(file.size / CHUNK_SIZE)
     const ext = (file instanceof File ? file.name.split('.').pop() : null) || 'webm'
-    const sessionId = typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    // Same file → same id, so an interrupted upload can resume where it stopped.
+    const sessionId = file instanceof File
+      ? `f-${await fingerprint(`${file.name}|${file.size}|${file.lastModified}`)}`
+      : `r-${Date.now()}-${Math.random().toString(36).slice(2)}`
     uploadIdRef.current = sessionId
 
     setIsUploading(true)
@@ -81,6 +88,16 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
       const MAX_CONCURRENCY = 4
       const MAX_RETRIES = 3
       let completedChunks = 0
+
+      // Skip the chunks the server already has from a previous attempt
+      const received = new Set<number>()
+      try {
+        const st = await fetch(`/api/upload-status/${sessionId}`)
+        if (st.ok) (await st.json()).received.forEach((i: number) => received.add(i))
+      } catch { /* no resume info: upload everything */ }
+      // The last chunk may have been cut mid-write: always re-send it.
+      received.delete(totalChunks - 1)
+      completedChunks = [...received].filter(i => i < totalChunks).length
 
       // Helper function to upload a single chunk with retries
       const uploadSingleChunk = async (i: number, retries = 0): Promise<void> => {
@@ -121,6 +138,7 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
       const workers = Array(MAX_CONCURRENCY).fill(null).map(async () => {
         while (currentChunkIndex < totalChunks) {
           const idx = currentChunkIndex++
+          if (received.has(idx)) continue
           await uploadSingleChunk(idx)
         }
       })
@@ -142,12 +160,8 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
         throw new Error(completeData.error || 'Error al completar la subida')
       }
     } catch (error: any) {
-      setStatusText(`❌ Error: ${error.message}`)
-      if (uploadIdRef.current) {
-        const cfd = new FormData()
-        cfd.append('uploadId', uploadIdRef.current)
-        fetch('/api/upload-cancel', { method: 'POST', body: cfd }).catch(() => { })
-      }
+      // Staged chunks are kept: selecting the same file again resumes instead of starting over.
+      setStatusText(`❌ Error: ${error.message}. Vuelve a seleccionar el archivo para reanudar.`)
     } finally {
       setIsUploading(false)
       setUploadProgress(-1)

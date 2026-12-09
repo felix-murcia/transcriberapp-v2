@@ -130,3 +130,9 @@ def test_oversized_process_audio_gets_413(env, monkeypatch):
     monkeypatch.setenv("MAX_UPLOAD_MB", "0")
     resp = env.client.post("/api/process-audio", data={"mode": "resumen"}, files={"file": ("a.mp3", b"abc")})
     assert resp.status_code == 413
+
+
+def test_upload_status_lists_received_chunks_so_clients_can_resume(env):
+    assert env.client.get("/api/upload-status/up-r").json() == {"uploadId": "up-r", "received": []}
+    send_chunk(env, upload_id="up-r")
+    assert env.client.get("/api/upload-status/up-r").json()["received"] == [0]

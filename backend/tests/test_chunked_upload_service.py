@@ -27,6 +27,9 @@ class FakeStore:
     def stored_bytes(self, owner, upload_id):
         return sum(len(d) for d in self.chunks.get((owner, upload_id), {}).values())
 
+    def received_indices(self, owner, upload_id):
+        return sorted(self.chunks.get((owner, upload_id), {}))
+
     def chunk_count(self, owner, upload_id):
         return len(self.chunks.get((owner, upload_id), {}))
 
@@ -152,3 +155,14 @@ def test_starting_an_upload_sweeps_abandoned_ones():
     ChunkedUploadService(store, stale_after_seconds=60).receive_chunk(
         "ana", "u1", 0, 2, b"x", name="a", mode="resumen", email="", extension="mp3")
     assert store.purged == [60]
+
+
+def test_status_reports_received_chunks_and_is_empty_for_unknown_uploads(svc):
+    assert svc.received("ana", "nuevo") == []
+    first_chunk(svc)
+    assert svc.received("ana", "up-1") == [0]
+
+
+def test_status_rejects_unsafe_upload_ids(svc):
+    with pytest.raises(InvalidRequestError):
+        svc.received("ana", "../x")
