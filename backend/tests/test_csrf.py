@@ -32,16 +32,16 @@ def test_cross_site_origin_is_rejected(client):
 
 
 def test_same_origin_is_allowed(client):
-    assert post(client, Origin="http://app.example.com").status_code == 404  # reaches the handler
+    assert post(client, Origin="http://app.example.com").status_code == 200  # reaches the handler
 
 
 def test_referer_is_checked_when_origin_is_missing(client):
     assert post(client, Referer="https://evil.example/page").status_code == 403
-    assert post(client, Referer="http://app.example.com/page").status_code == 404
+    assert post(client, Referer="http://app.example.com/page").status_code == 200
 
 
 def test_requests_without_origin_or_referer_are_allowed(client):
-    assert post(client).status_code == 404
+    assert post(client).status_code == 200
 
 
 def test_null_origin_is_rejected(client):
@@ -58,5 +58,5 @@ def test_logout_is_protected_too(client):
 
 def test_cors_allowed_origins_env_adds_trusted_origins(client, monkeypatch):
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "https://front.example, https://other.example")
-    assert post(client, Origin="https://front.example").status_code == 404
+    assert post(client, Origin="https://front.example").status_code == 200
     assert post(client, Origin="https://evil.example").status_code == 403

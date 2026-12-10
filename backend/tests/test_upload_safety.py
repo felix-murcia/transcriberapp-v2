@@ -106,8 +106,13 @@ def test_other_user_cannot_complete_someone_elses_upload(env):
 def test_other_user_cannot_cancel_someone_elses_upload(env):
     send_chunk(env)
     other = other_user_client(env)
-    assert other.post("/api/upload-cancel", data={"uploadId": "up-1"}).status_code == 404
-    assert env.client.post("/api/upload-cancel", data={"uploadId": "up-1"}).status_code == 200
+    assert other.post("/api/upload-cancel", data={"uploadId": "up-1"}).status_code == 200
+    # The other user's cancel was a no-op: the owner can still complete the upload.
+    assert env.client.post("/api/upload-complete", data={"uploadId": "up-1"}).status_code == 200
+
+
+def test_cancelling_an_unknown_upload_is_idempotent(env):
+    assert env.client.post("/api/upload-cancel", data={"uploadId": "never-started"}).status_code == 200
 
 
 def test_other_user_chunks_with_same_upload_id_do_not_mix(env):

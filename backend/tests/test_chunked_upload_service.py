@@ -81,12 +81,21 @@ def test_complete_unknown_upload_is_not_found(svc):
         svc.complete("ana", "nope", "job-x")
 
 
-def test_other_owner_cannot_complete_or_cancel(svc):
+def test_other_owner_cannot_complete_an_upload(svc):
     first_chunk(svc)
     with pytest.raises(UploadNotFoundError):
         svc.complete("bob", "up-1", "job-x")
-    with pytest.raises(UploadNotFoundError):
-        svc.cancel("bob", "up-1")
+
+
+def test_other_owner_cancelling_does_not_discard_the_upload(svc):
+    first_chunk(svc)
+    svc.cancel("bob", "up-1")
+    assert svc.store.discarded == []
+
+
+def test_cancelling_an_upload_that_does_not_exist_is_not_an_error(svc):
+    svc.cancel("ana", "never-started")
+    assert svc.store.discarded == []
 
 
 def test_complete_without_metadata_or_chunks_is_invalid(svc):

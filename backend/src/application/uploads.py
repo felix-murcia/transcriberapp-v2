@@ -103,8 +103,10 @@ class ChunkedUploadService:
         return self.store.received_indices(owner, upload_id)
 
     def cancel(self, owner, upload_id) -> None:
-        self._require(owner, upload_id)
-        self.store.discard(owner, upload_id)
+        """Idempotent: cancelling an upload that has no stored data (never started, already gone) is a no-op."""
+        validate_upload_id(upload_id)
+        if self.store.exists(owner, upload_id):
+            self.store.discard(owner, upload_id)
 
     def _require(self, owner, upload_id) -> None:
         validate_upload_id(upload_id)
