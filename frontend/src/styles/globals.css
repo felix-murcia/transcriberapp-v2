@@ -692,6 +692,11 @@ details[open] > summary.section-title::after,
   background-color: var(--surface-3);
 }
 
+/* Los botones ya empujan a la derecha: la flecha va pegada a ellos, no reparte el espacio libre. */
+.result-box summary::after {
+  margin-left: 0;
+}
+
 .result-actions {
   display: flex;
   gap: 4px;
