@@ -21,6 +21,7 @@ export default function ChatPanel({ isOpen, onClose, transcription, summaries, j
   const [isStreaming, setIsStreaming] = useState(false)
   const [includeTranscription, setIncludeTranscription] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const loadedJobRef = useRef<string>('')
 
   // Load conversation history from DB when jobId changes
@@ -47,6 +48,14 @@ export default function ChatPanel({ isOpen, onClose, transcription, summaries, j
       body: JSON.stringify({ job_id: jobId, role, content }),
     }).catch(() => {})
   }
+
+  // The field grows with its content (up to the CSS max-height, then it scrolls) and shrinks back when emptied
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [input, isOpen])
 
   const handleSend = async () => {
     const msg = input.trim()
@@ -138,12 +147,18 @@ export default function ChatPanel({ isOpen, onClose, transcription, summaries, j
         Incluir la transcripción completa (más precisa, gasta más tokens)
       </label>
       <div className="chat-input-group">
-        <input
-          type="text"
+        <textarea
+          ref={inputRef}
+          rows={1}
           className="chat-input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              handleSend()
+            }
+          }}
           placeholder="Escribe un mensaje…"
           disabled={isStreaming}
         />
