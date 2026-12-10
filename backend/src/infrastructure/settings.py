@@ -50,6 +50,15 @@ class ProviderConfig:
         )
 
 
+def _optional_bool(value: Optional[str]) -> Optional[bool]:
+    text = (value or "").strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    return None
+
+
 @dataclass(frozen=True)
 class Settings:
     ai_provider: str = "gemini"
@@ -58,6 +67,10 @@ class Settings:
     groq_model: str = "whisper-large-v3"
     groq_transcription_url: str = "https://api.groq.com/openai/v1/audio/transcriptions"
     language: str = "es"
+    diarization_enabled: Optional[bool] = None  # None = automatic: on when the models are installed
+    diarization_segmentation_model: str = "/app/models/segmentation.onnx"
+    diarization_embedding_model: str = "/app/models/embedding.onnx"
+    diarization_threshold: float = 0.5
     app_base_dir: str = "/app"
     uploads_temp_dir: str = "/tmp/audios_chunks"
     max_upload_mb: float = 500
@@ -100,6 +113,10 @@ class Settings:
             groq_model=env.get("GROQ_TTS_MODEL", d.groq_model),
             groq_transcription_url=_text(env, "GROQ_API_URL_TTS") or d.groq_transcription_url,
             language=env.get("LANGUAGE", d.language),
+            diarization_enabled=_optional_bool(env.get("DIARIZATION_ENABLED")),
+            diarization_segmentation_model=env.get("DIARIZATION_SEGMENTATION_MODEL", d.diarization_segmentation_model),
+            diarization_embedding_model=env.get("DIARIZATION_EMBEDDING_MODEL", d.diarization_embedding_model),
+            diarization_threshold=float(env.get("DIARIZATION_THRESHOLD", d.diarization_threshold)),
             app_base_dir=env.get("APP_BASE_DIR", d.app_base_dir),
             uploads_temp_dir=env.get("UPLOADS_TEMP_DIR", d.uploads_temp_dir),
             max_upload_mb=float(env.get("MAX_UPLOAD_MB", d.max_upload_mb)),

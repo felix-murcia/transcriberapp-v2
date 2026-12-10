@@ -31,6 +31,7 @@ Aplicación autoalojada para transcribir audio y resumirlo con IA. Subes o graba
   | `project_manager` | Perspectiva Project Manager | Estado, hitos, bloqueos y recursos |
   | `quality_assurance` | Perspectiva QA | Escenarios de prueba, huecos de cobertura y riesgos |
 
+- **Identificación de hablantes local.** Con los modelos de la imagen (sherpa-onnx, CPU, sin enviar el audio a terceros) la transcripción sale etiquetada «Hablante N: …» y los modos de IA atribuyen tareas y compromisos. Se activa sola si los modelos están instalados; `DIARIZATION_ENABLED=false` la apaga y `DIARIZATION_THRESHOLD` (0,5 por defecto) ajusta el agrupado (más alto = menos hablantes). Si falla, se conserva la transcripción sin etiquetar.
 - **Procesamiento en segundo plano.** El cliente recibe un `job_id` y consulta `/api/status/{job_id}` (`uploading`, `pending`, `processing`, `completed`, `failed`; `404` si el trabajo no existe).
 - **Recuperación ante fallos, sin repetir trabajo ni volver a subir el audio:**
   - Si falla el resumen, **Reintentar resumen** reutiliza la transcripción guardada (no vuelve a gastar Groq).
