@@ -1,0 +1,8 @@
+/* Vista de tareas estructuradas */
+.tasks-export { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+.tasks-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.tasks-table th, .tasks-table td { border-bottom: 1px solid #ddd; padding: 0.5rem; text-align: left; vertical-align: top; }
+.tasks-table ul { margin: 0; padding-left: 1.1rem; }
+
+.tasks-export button { padding: 0.4rem 0.8rem; border: 1px solid #ccc; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.tasks-export button:hover { background: rgba(127, 127, 127, 0.15); }
