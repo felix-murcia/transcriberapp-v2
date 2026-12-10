@@ -26,7 +26,31 @@ def test_metadata_roundtrip_and_missing(tmp_path):
     s = store(tmp_path)
     assert s.get_metadata("ana", "u1") is None
     s.put_metadata("ana", "u1", {"extension": "mp3", "name": "a", "mode": "resumen", "email": "", "total": "3"})
-    assert s.get_metadata("ana", "u1") == {"extension": "mp3", "name": "a", "mode": "resumen", "email": "", "total": "3"}
+    assert s.get_metadata("ana", "u1") == {
+        "extension": "mp3", "name": "a", "mode": "resumen", "email": "", "total": "3", "job_id": "",
+    }
+
+
+def test_metadata_keeps_the_job_the_upload_belongs_to(tmp_path):
+    s = store(tmp_path)
+    s.put_metadata("ana", "u1", {"extension": "mp3", "name": "a", "mode": "resumen", "email": "", "total": "3", "job_id": "job-9"})
+    assert s.get_metadata("ana", "u1")["job_id"] == "job-9"
+
+
+def test_delete_job_files_removes_the_staging_of_that_job_only(tmp_path):
+    s = store(tmp_path)
+    for owner, upload, job in (("ana", "u1", "job-1"), ("ana", "u2", "job-2"), ("bob", "u1", "job-3")):
+        s.put_metadata(owner, upload, {"extension": "mp3", "name": "a", "mode": "resumen", "email": "", "total": "1", "job_id": job})
+        s.put_chunk(owner, upload, 0, b"x")
+    assert s.delete_job_files("job-1") == 1
+    assert not s.exists("ana", "u1") and s.exists("ana", "u2") and s.exists("bob", "u1")
+
+
+def test_delete_job_files_ignores_empty_ids_and_missing_dirs(tmp_path):
+    s = store(tmp_path)
+    assert s.delete_job_files("job-1") == 0
+    s.put_metadata("ana", "u1", {"extension": "mp3", "name": "a", "mode": "resumen", "email": "", "total": "1"})
+    assert s.delete_job_files("") == 0 and s.exists("ana", "u1")
 
 
 def test_discard_removes_everything(tmp_path):

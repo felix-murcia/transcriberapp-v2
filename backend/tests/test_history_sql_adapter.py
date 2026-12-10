@@ -131,3 +131,17 @@ def test_interrupted_job_keeps_its_transcription(svc):
     h.fail_unfinished_jobs("reinicio")
     h.restart_job("t")
     assert svc.get("ana@x.com", "t").status == "processing"
+
+
+def test_start_job_can_register_an_upload_in_progress(svc):
+    h = svc.history
+    h.start_job("ana@x.com", job_id="u1", audio_filename="a", mode="resumen", email=None, status="uploading")
+    assert h.get("ana@x.com", "u1").status == "uploading"
+
+
+def test_uploading_jobs_survive_a_restart_unlike_processing_ones(svc):
+    h = svc.history
+    h.start_job("ana@x.com", job_id="up", audio_filename="a", mode="resumen", email=None, status="uploading")
+    h.start_job("ana@x.com", job_id="pr", audio_filename="b", mode="resumen", email=None)
+    h.fail_unfinished_jobs("interrumpido")
+    assert h.get("ana@x.com", "up").status == "uploading" and h.get("ana@x.com", "pr").status == "failed"

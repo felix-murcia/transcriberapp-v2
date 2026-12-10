@@ -30,7 +30,7 @@ from backend.src.infrastructure.persistence.history import SQLAlchemyTranscripti
 from backend.src.application.use_cases import ProcessAudioUseCase, ProcessTextUseCase
 from backend.src.infrastructure.email.system_email_sender import SystemEmailNotifier
 from backend.src.infrastructure.storage.audio_library import LocalAudioLibrary
-from backend.src.infrastructure.storage.job_files import LocalJobFiles
+from backend.src.infrastructure.storage.job_files import CompositeJobFiles, LocalJobFiles
 from backend.src.infrastructure.dependency_injection import (
     create_transcription_service,
 )
@@ -53,7 +53,10 @@ def get_transcription_service():
 @functools.lru_cache(maxsize=1)
 def get_history_service() -> TranscriptionHistoryService:
     base = Path(get_settings().app_base_dir)
-    files = LocalJobFiles([AUDIO_DIR, base / "transcripts", base / "outputs", base / "outputs" / "metrics"])
+    files = CompositeJobFiles(
+        LocalJobFiles([AUDIO_DIR, base / "transcripts", base / "outputs", base / "outputs" / "metrics"]),
+        LocalUploadStore(UPLOADS_TEMP_DIR, AUDIO_DIR),  # parts of an upload still in progress
+    )
     return TranscriptionHistoryService(SQLAlchemyTranscriptionHistory(get_session), files)
 
 
@@ -90,6 +93,7 @@ def get_upload_service() -> ChunkedUploadService:
         LocalUploadStore(UPLOADS_TEMP_DIR, AUDIO_DIR),
         max_chunk_bytes=get_settings().max_chunk_bytes,
         max_total_bytes=get_settings().max_upload_bytes,
+        history=get_history_service().history,
     )
 
 
@@ -174,6 +178,7 @@ async def process_audio(
     job_id = str(uuid4())
     data = await file.read(get_settings().max_upload_bytes + 1)
     get_intake_service().receive(file.filename, data, job_id)
+    get_audio_job_service().register(owner_of(user), job_id, Path(file.filename).stem, mode, email)
     background_tasks.add_task(
         process_audio_job, user=user, job_id=job_id, nombre=Path(file.filename).stem, modo=mode, email=email,
         audio_key=job_id,
@@ -276,7 +281,10 @@ async def upload_chunk(
     received = get_upload_service().receive_chunk(
         owner_of(user), uploadId, chunkIndex, totalChunks, content, nombre, modo, email, extension,
     )
-    return {"status": "chunk_received", "chunkIndex": chunkIndex, "uploadId": uploadId, "receivedSize": received}
+    return {
+        "status": "chunk_received", "chunkIndex": chunkIndex, "uploadId": uploadId,
+        "receivedSize": received.size, "jobId": received.job_id,
+    }
 
 
 @_api.post("/api/upload-complete")
@@ -286,8 +294,8 @@ async def upload_complete(
     user: dict = Depends(require_user),
 ):
     """Assemble the chunks and start processing in background."""
-    job_id = str(uuid4())
-    done = await run_in_threadpool(get_upload_service().complete, owner_of(user), uploadId, job_id)
+    done = await run_in_threadpool(get_upload_service().complete, owner_of(user), uploadId)
+    job_id = done.job_id
     background_tasks.add_task(
         process_audio_job, user=user, job_id=job_id, nombre=done.name, modo=done.mode, email=done.email,
         audio_key=job_id,
@@ -313,7 +321,7 @@ def get_status(job_id: str, user: dict = Depends(require_user)):
     """Get the status of a processing job."""
     record = get_history_service().find(owner_of(user), job_id)
     if record is None:
-        return {"job_id": job_id, "status": "processing"}
+        raise JobNotFoundError(job_id)
     return {
         "job_id": record.job_id,
         "status": record.status,

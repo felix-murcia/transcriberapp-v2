@@ -5,12 +5,12 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from backend.src.domain.ports import UploadStorePort
+from backend.src.domain.ports import JobFilesPort, UploadStorePort
 
-_META_FIELDS = ("extension", "name", "mode", "email", "total")
+_META_FIELDS = ("extension", "name", "mode", "email", "total", "job_id")
 
 
-class LocalUploadStore(UploadStorePort):
+class LocalUploadStore(UploadStorePort, JobFilesPort):
     def __init__(self, base_dir, audio_dir="audios"):
         self.base_dir = Path(base_dir)
         self.audio_dir = Path(audio_dir)
@@ -75,3 +75,19 @@ class LocalUploadStore(UploadStorePort):
 
     def discard(self, owner, upload_id):
         shutil.rmtree(self._dir(owner, upload_id), ignore_errors=True)
+
+    def delete_job_files(self, job_id: str) -> int:
+        """Drop the staged parts of the upload that belongs to ``job_id`` (any owner)."""
+        if not job_id or not self.base_dir.is_dir():
+            return 0
+        removed = 0
+        for owner_dir in self.base_dir.iterdir():
+            for upload in owner_dir.iterdir() if owner_dir.is_dir() else ():
+                meta = upload / "metadata.txt"
+                if not meta.is_file():
+                    continue
+                lines = meta.read_text().split("\n")
+                if len(lines) > _META_FIELDS.index("job_id") and lines[_META_FIELDS.index("job_id")] == job_id:
+                    shutil.rmtree(upload, ignore_errors=True)
+                    removed += 1
+        return removed

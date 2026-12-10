@@ -131,11 +131,11 @@ class SQLAlchemyTranscriptionHistory(TranscriptionHistoryPort):
             session.commit()
             return True
 
-    def start_job(self, owner, *, job_id, audio_filename, mode, email):
+    def start_job(self, owner, *, job_id, audio_filename, mode, email, status="pending"):
         with self._session_factory() as session:
             TranscriptionRepository(session).create(
                 user_id=self._user_id(session, owner, create=True), job_id=job_id,
-                audio_filename=audio_filename, audio_path=None, mode=mode, email=email,
+                audio_filename=audio_filename, audio_path=None, mode=mode, email=email, status=status,
             )
             session.commit()
 

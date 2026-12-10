@@ -154,8 +154,10 @@ class TranscriptionHistoryPort(ABC):
     def add_message(self, owner: str, job_id: str, role: str, content: str) -> bool: ...
 
     @abstractmethod
-    def start_job(self, owner: str, *, job_id: str, audio_filename: str, mode: str, email: Optional[str]) -> None:
-        """Register a job as pending."""
+    def start_job(
+        self, owner: str, *, job_id: str, audio_filename: str, mode: str, email: Optional[str], status: str = "pending",
+    ) -> None:
+        """Register a job (``pending`` by default; ``uploading`` while its audio is still arriving)."""
 
     @abstractmethod
     def finish_job(self, job_id: str, *, transcription_text: Optional[str], summary_output: Optional[str]) -> None: ...

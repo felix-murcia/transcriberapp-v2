@@ -65,26 +65,27 @@ def test_rejects_unsupported_extensions(svc, bad):
 
 def test_first_chunk_stores_normalised_single_line_metadata(svc):
     first_chunk(svc, name="../../etc/Pass\nwd.mp3", mode="resumen\nx", email="a@x.com\nb")
-    meta = svc.store.meta[("ana", "up-1")]
+    meta = dict(svc.store.meta[("ana", "up-1")])
+    assert meta.pop("job_id")
     assert meta == {"extension": "mp3", "name": "pass_wd", "mode": "resumen x", "email": "a@x.com b", "total": "1"}
 
 
 def test_complete_assembles_and_returns_job_data(svc):
     first_chunk(svc, email="a@x.com")
-    done = svc.complete("ana", "up-1", "job-1")
+    done = svc.complete("ana", "up-1")
     assert (done.name, done.mode, done.email) == ("reunión 1", "resumen", "a@x.com")
-    assert svc.store.assembled == [("ana", "up-1", "job-1", "mp3")]
+    assert svc.store.assembled == [("ana", "up-1", done.job_id, "mp3")]
 
 
 def test_complete_unknown_upload_is_not_found(svc):
     with pytest.raises(UploadNotFoundError):
-        svc.complete("ana", "nope", "job-x")
+        svc.complete("ana", "nope")
 
 
 def test_other_owner_cannot_complete_an_upload(svc):
     first_chunk(svc)
     with pytest.raises(UploadNotFoundError):
-        svc.complete("bob", "up-1", "job-x")
+        svc.complete("bob", "up-1")
 
 
 def test_other_owner_cancelling_does_not_discard_the_upload(svc):
@@ -101,16 +102,16 @@ def test_cancelling_an_upload_that_does_not_exist_is_not_an_error(svc):
 def test_complete_without_metadata_or_chunks_is_invalid(svc):
     svc.store.put_chunk("ana", "up-2", 1, b"x")
     with pytest.raises(InvalidRequestError):
-        svc.complete("ana", "up-2", "job-x")
+        svc.complete("ana", "up-2")
     svc.store.put_metadata("ana", "up-3", {"extension": "mp3", "name": "a", "mode": "resumen", "email": None})
     with pytest.raises(InvalidRequestError):
-        svc.complete("ana", "up-3", "job-x")
+        svc.complete("ana", "up-3")
 
 
 def test_complete_rejects_unknown_mode(svc):
     first_chunk(svc, mode="inventado")
     with pytest.raises(InvalidRequestError):
-        svc.complete("ana", "up-1", "job-x")
+        svc.complete("ana", "up-1")
 
 
 def test_cancel_discards(svc):
@@ -181,12 +182,105 @@ def test_complete_rejects_an_upload_with_missing_chunks(svc):
     first_chunk(svc, index=0, total=3)
     first_chunk(svc, index=2, total=3)
     with pytest.raises(InvalidRequestError):
-        svc.complete("ana", "up-1", "job-x")
+        svc.complete("ana", "up-1")
     assert svc.store.assembled == []
 
 
 def test_complete_accepts_an_upload_with_every_chunk(svc):
     for i in range(3):
         first_chunk(svc, index=i, total=3)
-    svc.complete("ana", "up-1", "job-x")
+    svc.complete("ana", "up-1")
     assert len(svc.store.assembled) == 1
+
+
+# --- the job exists from the first chunk ---
+class FakeHistory:
+    def __init__(self):
+        self.jobs, self.events = {}, []
+
+    def start_job(self, owner, *, job_id, audio_filename, mode, email, status="pending"):
+        self.jobs[job_id] = {"owner": owner, "name": audio_filename, "mode": mode, "email": email, "status": status}
+        self.events.append(("start", job_id, status))
+
+    def get(self, owner, job_id):
+        job = self.jobs.get(job_id)
+        if not job or job["owner"] != owner:
+            return None
+        return type("R", (), {"job_id": job_id, "status": job["status"]})
+
+    def restart_job(self, job_id):
+        self.jobs[job_id]["status"] = "processing"
+        self.events.append(("processing", job_id))
+
+    def delete(self, owner, job_id):
+        self.events.append(("delete", job_id))
+        return self.jobs.pop(job_id, None) is not None
+
+
+@pytest.fixture
+def tracked():
+    history = FakeHistory()
+    return ChunkedUploadService(FakeStore(), history=history), history
+
+
+def test_first_chunk_registers_an_uploading_job_and_returns_its_id(tracked):
+    svc, history = tracked
+    job_id = first_chunk(svc, name="Reunión 1", email="a@x.com").job_id
+    assert history.jobs[job_id] == {
+        "owner": "ana", "name": "reunión 1", "mode": "resumen", "email": "a@x.com", "status": "uploading"}
+    assert svc.store.meta[("ana", "up-1")]["job_id"] == job_id
+
+
+def test_later_chunks_and_a_resent_first_chunk_keep_the_same_job(tracked):
+    svc, history = tracked
+    job_id = first_chunk(svc, index=0, total=2).job_id
+    assert first_chunk(svc, index=1, total=2).job_id == job_id
+    assert first_chunk(svc, index=0, total=2).job_id == job_id
+    assert [e for e in history.events if e[0] == "start"] == [("start", job_id, "uploading")]
+
+
+def test_a_job_deleted_meanwhile_is_registered_again_on_resume(tracked):
+    svc, history = tracked
+    job_id = first_chunk(svc, index=0, total=2).job_id
+    history.jobs.clear()
+    assert first_chunk(svc, index=1, total=2).job_id == job_id
+    assert history.jobs[job_id]["status"] == "uploading"
+
+
+def test_complete_marks_the_job_as_processing_before_returning(tracked):
+    svc, history = tracked
+    job_id = first_chunk(svc).job_id
+    done = svc.complete("ana", "up-1")
+    assert done.job_id == job_id and history.jobs[job_id]["status"] == "processing"
+    assert svc.store.assembled == [("ana", "up-1", job_id, "mp3")]
+
+
+def test_a_rejected_upload_leaves_no_job_behind(tracked):
+    svc, history = tracked
+    svc.max_chunk_bytes = 1
+    with pytest.raises(PayloadTooLargeError):
+        first_chunk(svc, data=b"xx")
+    assert history.jobs == {}
+
+
+def test_exceeding_the_total_limit_removes_the_job(tracked):
+    svc, history = tracked
+    svc.max_total_bytes = 1
+    with pytest.raises(PayloadTooLargeError):
+        first_chunk(svc, data=b"xx")
+    assert history.jobs == {}
+
+
+def test_cancel_removes_the_uploading_job_and_its_parts(tracked):
+    svc, history = tracked
+    first_chunk(svc)
+    svc.cancel("ana", "up-1")
+    assert history.jobs == {} and svc.store.discarded == [("ana", "up-1")]
+
+
+def test_cancel_never_removes_a_job_that_already_left_the_uploading_state(tracked):
+    svc, history = tracked
+    job_id = first_chunk(svc).job_id
+    history.jobs[job_id]["status"] = "processing"
+    svc.cancel("ana", "up-1")
+    assert job_id in history.jobs

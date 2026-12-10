@@ -53,6 +53,11 @@ function MainAppContent() {
     const check = async () => {
       try {
         const res = await fetch(`/api/status/${jobId}`)
+        if (res.status === 404) {  // the job no longer exists (deleted or cancelled): stop asking
+          setIsProcessing(false)
+          setStatusText('Error: el trabajo ya no existe')
+          return
+        }
         const data = await res.json()
 
         if (data.status === 'completed') {
