@@ -173,6 +173,8 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 3%;
 }
 
 /* Header */

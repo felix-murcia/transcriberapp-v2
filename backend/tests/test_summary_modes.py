@@ -79,8 +79,8 @@ def test_technical_prompt_does_not_ask_to_guess_versions():
 
 
 def test_summary_prompts_stay_within_a_token_budget():
-    """Guards against filler creeping back in: all summary prompts together stay under ~22.6k characters (examples included)."""
-    assert sum(len(prompts.prompt_for(m)) for m in prompts.SUMMARY_MODES) <= 22600
+    """Guards against filler creeping back in: all summary prompts together stay under ~25k characters (examples included; raised for the second-reading mode)."""
+    assert sum(len(prompts.prompt_for(m)) for m in prompts.SUMMARY_MODES) <= 25000
 
 
 def test_default_point_limits_are_unchanged():
@@ -103,3 +103,19 @@ def test_overriding_does_not_leak_into_the_default_prompt():
 def test_team_prompts_show_a_filled_example_row_for_their_main_table():
     for mode in ("comparative", "product_manager", "project_manager", "quality_assurance"):
         assert "Ejemplo de fila:" in prompts.prompt_for(mode), mode
+
+
+def test_second_reading_is_a_requestable_mode_with_its_label():
+    from backend.src.domain.modes import SummaryMode
+    assert "segunda_lectura" in prompts.SUMMARY_MODES
+    assert SummaryMode.parse("segunda_lectura").value == "segunda_lectura"
+    assert prompts.label_for("segunda_lectura") == "Segunda lectura (lo que se pudo escapar)"
+
+
+def test_second_reading_asks_for_evidence_and_looks_for_what_the_meeting_missed():
+    text = prompts.prompt_for("segunda_lectura").lower()
+    for needle in ("contradicc", "sin responsable", "dependencia", "riesgo", "pregunta", "cita"):
+        assert needle in text, needle
+    assert "no inventes" in text
+    assert (TEMPLATES / "_markers.j2").read_text() in prompts.prompt_for("segunda_lectura")
+    assert (TEMPLATES / "_output_only.j2").read_text() in prompts.prompt_for("segunda_lectura")

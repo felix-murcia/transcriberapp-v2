@@ -12,6 +12,7 @@ class SummaryMode(str, Enum):
     PRODUCT_MANAGER = "product_manager"
     PROJECT_MANAGER = "project_manager"
     QUALITY_ASSURANCE = "quality_assurance"
+    SEGUNDA_LECTURA = "segunda_lectura"
 
     @classmethod
     def parse(cls, value: str) -> "SummaryMode":
