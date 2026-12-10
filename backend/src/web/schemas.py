@@ -12,6 +12,11 @@ class ProcessTextIn(BaseModel):
     job_id: Optional[str] = None
 
 
+class ParseTranscriptIn(BaseModel):
+    filename: str = ""
+    content: str = ""
+
+
 class SaveTranscriptionIn(BaseModel):
     audio_filename: Optional[str] = "unknown"
     mode: Optional[str] = "resumen"

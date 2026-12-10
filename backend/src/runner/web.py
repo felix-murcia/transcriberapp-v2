@@ -13,9 +13,10 @@ from uuid import uuid4
 from backend.src.web.auth.routes import router as auth_router
 from backend.src.web.auth.dependencies import require_user
 from backend.src.web.schemas import (
-    ChatStreamIn, ConversationMessageIn, ProcessTextIn, RenameTranscriptionIn, SaveTranscriptionIn,
+    ChatStreamIn, ConversationMessageIn, ParseTranscriptIn, ProcessTextIn, RenameTranscriptionIn, SaveTranscriptionIn,
 )
 from backend.src.application.uploads import ChunkedUploadService
+from backend.src.domain.transcript_import import parse_transcript
 from backend.src.infrastructure.storage.upload_store import LocalUploadStore
 
 from backend.src.application.audio_jobs import AudioJobService, AudioIntakeService
@@ -201,6 +202,15 @@ async def retry_audio(job_id: str, background_tasks: BackgroundTasks, user: dict
     get_audio_job_service().retry_start(owner_of(user), job_id)
     background_tasks.add_task(retry_audio_job, user=user, job_id=job_id)
     return {"success": True, "status": "processing", "job_id": job_id}
+
+
+@_api.post("/api/parse-transcript")
+async def parse_transcript_file(payload: ParseTranscriptIn, user: dict = Depends(require_user)):
+    """Clean a transcript exported by Teams/Zoom/Meet (VTT/SRT/text) so it can skip transcription."""
+    parsed = parse_transcript(payload.content, payload.filename)
+    if not parsed.text:
+        raise HTTPException(status_code=400, detail="El archivo no contiene texto")
+    return {"text": parsed.text, "speakers": parsed.speakers}
 
 
 @_api.post("/api/process-text")
