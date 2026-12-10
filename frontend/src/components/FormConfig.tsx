@@ -10,6 +10,7 @@ const MODO_OPTIONS = [
   { value: 'product_manager', label: 'Product Manager' },
   { value: 'project_manager', label: 'Project Manager' },
   { value: 'quality_assurance', label: 'Quality Assurance' },
+  { value: 'segunda_lectura', label: 'Segunda lectura (huecos)' },
 ]
 
 interface FormConfigProps {
