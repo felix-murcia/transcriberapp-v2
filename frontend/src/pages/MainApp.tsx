@@ -32,6 +32,8 @@ function MainAppContent() {
   const [processedModes, setProcessedModes] = useState<Set<string>>(new Set())
   // transcription text available from history (no audio needed to re-summarize)
   const [historyTranscription, setHistoryTranscription] = useState<string | null>(null)
+  // Transcription already obtained for the audio now loaded: other modes reuse it instead of uploading the audio again
+  const [audioTranscription, setAudioTranscription] = useState<string | null>(null)
 
   const [activeMode, setActiveMode] = useState<string | null>(null)
   // failed job whose transcription is stored on the server: only the summary needs to be retried
@@ -62,6 +64,7 @@ function MainAppContent() {
 
         if (data.status === 'completed') {
           const resultMode = data.mode || modo
+          if (data.transcription) setAudioTranscription(data.transcription)
           setResults(prev => {
             const prevSummaries = prev?.summaries || {}
             const newSummaries = { ...prevSummaries, [resultMode]: data.summary || '' }
@@ -150,14 +153,15 @@ function MainAppContent() {
     setIsProcessing(true)
 
     // Re-summarize from existing transcription text (loaded from history)
-    if (historyTranscription !== null && !hasAudio) {
+    const knownText = audioTranscription ?? (!hasAudio ? historyTranscription : null)
+    if (knownText !== null) {
       setStatusText('Generando resumen…')
       try {
         const res = await fetch('/api/process-text', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            text: historyTranscription,
+            text: knownText,
             mode: modo,
             filename: sessionName,
             email: email || null,
@@ -171,7 +175,7 @@ function MainAppContent() {
           setResults(prev => {
             const prevSummaries = prev?.summaries || {}
             return {
-              transcription: historyTranscription,
+              transcription: knownText,
               summaries: { ...prevSummaries, [resultMode]: summary },
               mode: resultMode,
               jobId: data.job_id,
@@ -181,7 +185,7 @@ function MainAppContent() {
           setStatusText('')
           setActiveMode(resultMode)
           setProcessedModes(prev => new Set(prev).add(resultMode))
-          saveToDb({ transcription: historyTranscription, summaries: { [resultMode]: summary }, mode: resultMode, jobId: data.job_id }, data.job_id)
+          saveToDb({ transcription: knownText, summaries: { [resultMode]: summary }, mode: resultMode, jobId: data.job_id }, data.job_id)
         } else {
           setIsProcessing(false)
           setStatusText(`Error: ${data.error || 'No se pudo generar el resumen. Inténtalo de nuevo.'}`)
@@ -225,6 +229,7 @@ function MainAppContent() {
   const handleAudioAvailable = (available: boolean, blob?: Blob) => {
     setHasAudio(available)
     setAudioBlob(blob ?? null)
+    setAudioTranscription(null)  // any other audio (or none) invalidates the transcription of the previous one
     if (available) {
       setProcessedModes(new Set())
       setHistoryTranscription(null)
@@ -242,6 +247,7 @@ function MainAppContent() {
     setActiveMode(null)
     setProcessedModes(new Set(Object.keys(item.summaries || {})))
     setHistoryTranscription(item.transcription)
+    setAudioTranscription(null)
     setHasAudio(false)
     setAudioBlob(null)
     setStatusText('')
