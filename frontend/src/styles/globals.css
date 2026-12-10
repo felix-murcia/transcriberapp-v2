@@ -445,11 +445,13 @@ textarea {
   background-color: var(--primary-hover);
 }
 
-.btn-record {
+.btn-record,
+.btn-meeting {
   background-color: var(--success);
 }
 
-.btn-record:hover:not(:disabled) {
+.btn-record:hover:not(:disabled),
+.btn-meeting:hover:not(:disabled) {
   background-color: var(--success-hover);
 }
 

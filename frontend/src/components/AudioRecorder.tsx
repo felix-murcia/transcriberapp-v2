@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import Icon from './Icon'
+import { canCaptureMeeting, NoSharedAudioError, startMeetingCapture } from '../lib/meetingCapture'
 
 async function fingerprint(text: string): Promise<string> {
   if (!crypto.subtle) return text.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60)
@@ -34,9 +35,22 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
 
   // ── Recording ────────────────────────────────────────────────────────────
 
-  const startRecording = async () => {
+  const showMeetingCapture = canCaptureMeeting()
+
+  const startRecording = async (source: 'mic' | 'meeting' = 'mic') => {
+    let releaseSource = () => {}
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      let stream: MediaStream
+      let withoutMic = false
+      if (source === 'meeting') {
+        const capture = await startMeetingCapture(stopRecording)
+        stream = capture.stream
+        withoutMic = capture.withoutMic
+        releaseSource = capture.stop
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        releaseSource = () => stream.getTracks().forEach(t => t.stop())
+      }
 
       const mimeTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
       const mimeType = mimeTypes.find(t => MediaRecorder.isTypeSupported(t)) || 'audio/webm'
@@ -50,7 +64,7 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
       }
 
       recorder.onstop = () => {
-        stream.getTracks().forEach(t => t.stop())
+        releaseSource()
         const blob = new Blob(audioChunksRef.current, { type: mimeType })
         const url = URL.createObjectURL(blob)
         setAudioBlob(blob)
@@ -62,9 +76,22 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
 
       recorder.start(1000)
       setIsRecording(true)
-      setStatusText('Grabando…')
-    } catch {
-      alert('No se pudo acceder al micrófono. Verifica los permisos.')
+      setStatusText(
+        source === 'meeting'
+          ? withoutMic
+            ? 'Grabando la reunión (sin tu micrófono: solo se oye a los demás)…'
+            : 'Grabando la reunión y tu micrófono…'
+          : 'Grabando…'
+      )
+    } catch (err) {
+      releaseSource()
+      if (err instanceof NoSharedAudioError) {
+        alert('No se compartió el audio. Elige la pestaña de la reunión y activa «Compartir también el audio de la pestaña».')
+      } else if (err instanceof DOMException && err.name === 'NotAllowedError' && source === 'meeting') {
+        setStatusText('Grabación de reunión cancelada.')
+      } else {
+        alert(source === 'meeting' ? 'No se pudo capturar la reunión.' : 'No se pudo acceder al micrófono. Verifica los permisos.')
+      }
     }
   }
 
@@ -251,12 +278,24 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
         <button
           type="button"
           className="btn btn-record"
-          onClick={startRecording}
+          onClick={() => startRecording('mic')}
           disabled={disabled || isRecording || isUploading || !!audioBlob}
         >
           <Icon name="mic" />
           Grabar
         </button>
+        {showMeetingCapture && (
+          <button
+            type="button"
+            className="btn btn-meeting"
+            onClick={() => startRecording('meeting')}
+            disabled={disabled || isRecording || isUploading || !!audioBlob}
+            title="Graba el audio de la pestaña de Teams, Zoom o Meet junto con tu micrófono. Al compartir, elige la pestaña de la reunión y activa «Compartir audio»."
+          >
+            <Icon name="monitor" />
+            Grabar reunión
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-stop"
