@@ -1,21 +1,18 @@
-import { useNavigate } from 'react-router-dom'
 import { useAppContext } from '../context/AppContext'
 import Icon from './Icon'
 
 interface HeaderProps {
   jobId?: string | null
   onNewJob?: () => void
+  onProcess: () => void
+  canProcess: boolean
+  isProcessing: boolean
+  processTitle: string
 }
 
-export default function Header({ jobId, onNewJob }: HeaderProps) {
+export default function Header({ jobId, onNewJob, onProcess, canProcess, isProcessing, processTitle }: HeaderProps) {
   const { sessionName } = useAppContext()
-  const navigate = useNavigate()
   const isActive = sessionName.length >= 5
-
-  const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
-    navigate('/login', { replace: true })
-  }
 
   return (
     <header className="app-header">
@@ -36,16 +33,19 @@ export default function Header({ jobId, onNewJob }: HeaderProps) {
           Job ID: <code>{jobId}</code>
         </p>
       )}
+      <button type="button" className="btn btn-primary header-process" onClick={onProcess} disabled={!canProcess} title={processTitle}>
+        {isProcessing ? (
+          <><Icon name="loader" spin size={16} /> Procesando…</>
+        ) : (
+          <><Icon name="send" size={16} /> Enviar y procesar</>
+        )}
+      </button>
       {onNewJob && (
         <button type="button" className="logout-btn" onClick={onNewJob} title="Descartar el trabajo abierto y empezar uno nuevo">
           <Icon name="plus" size={16} />
           Nuevo trabajo
         </button>
       )}
-      <button type="button" className="logout-btn" onClick={handleLogout}>
-        <Icon name="logout" size={16} />
-        Cerrar sesión
-      </button>
     </header>
   )
 }

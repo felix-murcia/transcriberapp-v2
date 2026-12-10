@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Icon from './Icon'
 
 interface HistoryItem {
@@ -93,6 +94,12 @@ export default function HistoryPanel({ isOpen, onClose, onLoad }: HistoryPanelPr
     } catch { /* silent */ }
   }
 
+  const navigate = useNavigate()
+  const handleLogout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
+    navigate('/login', { replace: true })
+  }
+
   const formatDate = (iso: string | null) => {
     if (!iso) return ''
     return new Date(iso).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })
@@ -147,6 +154,10 @@ export default function HistoryPanel({ isOpen, onClose, onLoad }: HistoryPanelPr
           </li>
         ))}
       </ul>
+      <button type="button" className="logout-btn history-logout" onClick={handleLogout}>
+        <Icon name="logout" size={16} />
+        Cerrar sesión
+      </button>
     </div>
   )
 }
