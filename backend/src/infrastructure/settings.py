@@ -70,7 +70,8 @@ class Settings:
     diarization_enabled: Optional[bool] = None  # None = automatic: on when the models are installed
     diarization_segmentation_model: str = "/app/models/segmentation.onnx"
     diarization_embedding_model: str = "/app/models/embedding.onnx"
-    diarization_threshold: float = 0.5
+    diarization_threshold: float = 0.7  # 0.5 split a single speaker into two on a 10-minute sample
+    diarization_threads: int = 4
     app_base_dir: str = "/app"
     uploads_temp_dir: str = "/tmp/audios_chunks"
     max_upload_mb: float = 500
@@ -117,6 +118,7 @@ class Settings:
             diarization_segmentation_model=env.get("DIARIZATION_SEGMENTATION_MODEL", d.diarization_segmentation_model),
             diarization_embedding_model=env.get("DIARIZATION_EMBEDDING_MODEL", d.diarization_embedding_model),
             diarization_threshold=float(env.get("DIARIZATION_THRESHOLD", d.diarization_threshold)),
+            diarization_threads=int(env.get("DIARIZATION_THREADS", d.diarization_threads)),
             app_base_dir=env.get("APP_BASE_DIR", d.app_base_dir),
             uploads_temp_dir=env.get("UPLOADS_TEMP_DIR", d.uploads_temp_dir),
             max_upload_mb=float(env.get("MAX_UPLOAD_MB", d.max_upload_mb)),

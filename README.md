@@ -31,7 +31,7 @@ Aplicación autoalojada para transcribir audio y resumirlo con IA. Subes o graba
   | `project_manager` | Perspectiva Project Manager | Estado, hitos, bloqueos y recursos |
   | `quality_assurance` | Perspectiva QA | Escenarios de prueba, huecos de cobertura y riesgos |
 
-- **Identificación de hablantes local.** Con los modelos de la imagen (sherpa-onnx, CPU, sin enviar el audio a terceros) la transcripción sale etiquetada «Hablante N: …» y los modos de IA atribuyen tareas y compromisos. Se activa sola si los modelos están instalados; `DIARIZATION_ENABLED=false` la apaga y `DIARIZATION_THRESHOLD` (0,5 por defecto) ajusta el agrupado (más alto = menos hablantes). Si falla, se conserva la transcripción sin etiquetar.
+- **Identificación de hablantes local.** Con los modelos de la imagen (sherpa-onnx, CPU, sin enviar el audio a terceros) la transcripción sale etiquetada «Hablante N: …» y los modos de IA atribuyen tareas y compromisos. Se activa sola si los modelos están instalados; `DIARIZATION_ENABLED=false` la apaga y `DIARIZATION_THRESHOLD` (0,7 por defecto) ajusta el agrupado (más alto = menos hablantes) y `DIARIZATION_THREADS` (4) los hilos de CPU. Si salen más de 8 hablantes se da el agrupado por fallido y se conserva la transcripción sin etiquetar. Es lenta: unos 15–20 minutos por cada hora de audio. Si falla, se conserva la transcripción sin etiquetar.
 - **Procesamiento en segundo plano.** El cliente recibe un `job_id` y consulta `/api/status/{job_id}` (`uploading`, `pending`, `processing`, `completed`, `failed`; `404` si el trabajo no existe).
 - **Recuperación ante fallos, sin repetir trabajo ni volver a subir el audio:**
   - Si falla el resumen, **Reintentar resumen** reutiliza la transcripción guardada (no vuelve a gastar Groq).

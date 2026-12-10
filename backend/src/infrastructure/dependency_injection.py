@@ -21,7 +21,8 @@ def _create_diarizer(settings: Settings):
     if not enabled:
         return None
     from backend.src.infrastructure.diarization import SherpaSpeakerDiarizer
-    return SherpaSpeakerDiarizer(*models, threshold=settings.diarization_threshold)
+    return SherpaSpeakerDiarizer(*models, threshold=settings.diarization_threshold,
+                                  num_threads=settings.diarization_threads)
 
 
 def create_transcription_service(settings: Settings = None):
