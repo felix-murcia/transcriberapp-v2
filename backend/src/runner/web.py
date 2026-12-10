@@ -172,6 +172,7 @@ async def process_audio(
     file: UploadFile = File(...),
     mode: str = Form(...),
     email: str = Form(default=None),
+    identifySpeakers: bool = Form(default=False),
     user: dict = Depends(require_user),
 ):
     """Accept one audio and start processing in background; the client polls /api/status/{job_id}."""
@@ -181,7 +182,7 @@ async def process_audio(
     get_audio_job_service().register(owner_of(user), job_id, Path(file.filename).stem, mode, email)
     background_tasks.add_task(
         process_audio_job, user=user, job_id=job_id, nombre=Path(file.filename).stem, modo=mode, email=email,
-        audio_key=job_id,
+        audio_key=job_id, identify_speakers=identifySpeakers,
     )
     return {"success": True, "status": "processing", "job_id": job_id}
 
@@ -274,12 +275,14 @@ async def upload_chunk(
     modo: str = Form(...),
     email: str = Form(default=None),
     extension: str = Form(...),
+    identifySpeakers: bool = Form(default=False),
     user: dict = Depends(require_user),
 ):
     """Receive one chunk of a large audio upload."""
     content = await chunk.read(get_settings().max_chunk_bytes + 1)
     received = get_upload_service().receive_chunk(
         owner_of(user), uploadId, chunkIndex, totalChunks, content, nombre, modo, email, extension,
+        identify_speakers=identifySpeakers,
     )
     return {
         "status": "chunk_received", "chunkIndex": chunkIndex, "uploadId": uploadId,
@@ -298,7 +301,7 @@ async def upload_complete(
     job_id = done.job_id
     background_tasks.add_task(
         process_audio_job, user=user, job_id=job_id, nombre=done.name, modo=done.mode, email=done.email,
-        audio_key=job_id,
+        audio_key=job_id, identify_speakers=done.identify_speakers,
     )
     return {"status": "processing", "job_id": job_id, "message": "Audio recibido. Procesamiento iniciado."}
 
@@ -333,9 +336,14 @@ def get_status(job_id: str, user: dict = Depends(require_user)):
     }
 
 
-def process_audio_job(user: dict, job_id: str, nombre: str, modo: str, email: str = None, audio_key: str = None):
+def process_audio_job(
+    user: dict, job_id: str, nombre: str, modo: str, email: str = None, audio_key: str = None,
+    identify_speakers: bool = False,
+):
     """Background task: delegate to the audio job use case."""
-    get_audio_job_service().run(owner_of(user), job_id, nombre, modo, email, audio_key=audio_key)
+    get_audio_job_service().run(
+        owner_of(user), job_id, nombre, modo, email, audio_key=audio_key, identify_speakers=identify_speakers,
+    )
 
 
 def retry_audio_job(user: dict, job_id: str):

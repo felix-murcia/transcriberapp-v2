@@ -45,6 +45,7 @@ class CompletedUpload:
     mode: str
     email: Optional[str]
     job_id: str
+    identify_speakers: bool = False
 
 
 @dataclass(frozen=True)
@@ -69,7 +70,9 @@ class ChunkedUploadService:
         self.max_chunk_bytes = max_chunk_bytes
         self.max_total_bytes = max_total_bytes
 
-    def receive_chunk(self, owner, upload_id, index, total, data, name, mode, email, extension) -> ReceivedChunk:
+    def receive_chunk(
+        self, owner, upload_id, index, total, data, name, mode, email, extension, identify_speakers=False,
+    ) -> ReceivedChunk:
         validate_upload_id(upload_id)
         extension = normalize_extension(extension)
         if not 0 < total <= MAX_CHUNKS or not 0 <= index < total:
@@ -82,6 +85,7 @@ class ChunkedUploadService:
             meta = {
                 "extension": extension, "name": safe_audio_stem(name),
                 "mode": _one_line(mode), "email": _one_line(email), "total": str(total),
+                "speakers": "1" if identify_speakers else "",
             }
             meta["job_id"] = self._ensure_job(owner, upload_id, meta)
             self.store.put_metadata(owner, upload_id, meta)
@@ -141,7 +145,8 @@ class ChunkedUploadService:
                                        email=meta.get("email") or None, status="processing")
             else:
                 self.history.restart_job(job_id)
-        return CompletedUpload(name=name, mode=mode, email=meta.get("email") or None, job_id=job_id)
+        return CompletedUpload(name=name, mode=mode, email=meta.get("email") or None, job_id=job_id,
+                               identify_speakers=meta.get("speakers") == "1")
 
     def received(self, owner, upload_id) -> list:
         """Chunk indices already stored, so an interrupted client can resume."""

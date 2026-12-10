@@ -48,3 +48,10 @@ def test_unsupported_format_is_400_and_starts_nothing(env):
     client, jobs, _ = env
     assert post(client, name="a.exe").status_code == 400
     assert jobs == []
+
+
+def test_the_speaker_option_is_passed_to_the_job_and_is_off_by_default(env):
+    client, jobs, _ = env
+    post(client)
+    client.post("/api/process-audio", data={"mode": "resumen", "identifySpeakers": "true"}, files={"file": ("a.mp3", b"abc")})
+    assert [j["identify_speakers"] for j in jobs] == [False, True]

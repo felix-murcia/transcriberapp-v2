@@ -39,9 +39,10 @@ class AudioJobService:
 
     def run(
         self, owner: str, job_id: str, name: str, mode: str, email: Optional[str], audio_key: Optional[str] = None,
+        identify_speakers: bool = False,
     ) -> None:
         """Process an already registered job. ``name`` is the display name; ``audio_key`` (default: ``name``) locates the audio."""
-        self._process(job_id, name, mode, email, audio_key or name)
+        self._process(job_id, name, mode, email, audio_key or name, identify_speakers)
 
     def register(self, owner: str, job_id: str, name: str, mode: str, email: Optional[str]) -> None:
         """Create the job record (processing) before answering the client, so the job cannot be lost."""
@@ -70,7 +71,9 @@ class AudioJobService:
                 return key
         return None
 
-    def _process(self, job_id: str, name: str, mode: str, email: Optional[str], audio_key: str) -> None:
+    def _process(
+        self, job_id: str, name: str, mode: str, email: Optional[str], audio_key: str, identify_speakers: bool = False,
+    ) -> None:
         """Never raises: any failure is stored on the job. The audio is freed only after a success."""
         try:
             audio_path = self.library.find(audio_key)
@@ -78,7 +81,9 @@ class AudioJobService:
                 raise FileNotFoundError(f"Audio file not found: {name}")
 
             with self._slots:
-                result = self.processor.execute(audio_path=audio_path, mode=mode, email=email, job_id=job_id)
+                result = self.processor.execute(
+                    audio_path=audio_path, mode=mode, email=email, job_id=job_id, identify_speakers=identify_speakers,
+                )
             if not result.success:
                 self.history.fail_job(job_id, result.error or "Unknown error")
                 return

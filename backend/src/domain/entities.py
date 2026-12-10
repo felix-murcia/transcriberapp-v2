@@ -24,6 +24,7 @@ class TranscriptionJob:
     created_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
     error_message: Optional[str] = None
+    identify_speakers: bool = False  # opt-in: diarization is slow, so only when the user asks for it
 
     def __post_init__(self) -> None:
         if self.created_at is None:

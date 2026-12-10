@@ -27,6 +27,7 @@ class ProcessAudioUseCase:
         mode: str,
         email: Optional[str] = None,
         job_id: Optional[str] = None,
+        identify_speakers: bool = False,
     ) -> ProcessingResult:
         """Execute audio processing."""
         if job_id is None:
@@ -40,6 +41,7 @@ class ProcessAudioUseCase:
             audio_path=audio_path,
             mode=mode,
             email=email,
+            identify_speakers=identify_speakers,
         )
 
         try:

@@ -74,7 +74,7 @@ class TranscriptionService:
             logger.info("Validación OK. Transcribiendo: %s", audio_file.path)
             self._stage(job.job_id, "transcribing")
             transcription_text, metadata = self.transcriber.transcribe(audio_file.path)
-            transcription_text = self._with_speakers(job.job_id, audio_file.path, transcription_text, metadata)
+            transcription_text = self._with_speakers(job, audio_file.path, transcription_text, metadata)
             logger.info("Transcripción obtenida (%d caracteres)", len(transcription_text))
             job.transcription_text = transcription_text
 
@@ -134,12 +134,12 @@ class TranscriptionService:
         if self.progress is not None:
             self.progress.report(job_id, stage) if stage else self.progress.clear(job_id)
 
-    def _with_speakers(self, job_id: str, audio_path: str, text: str, metadata: dict) -> str:
+    def _with_speakers(self, job, audio_path: str, text: str, metadata: dict) -> str:
         """Label the transcript by speaker when possible; any failure keeps the plain transcript."""
         segments = (metadata or {}).get("segments")
-        if self.diarizer is None or not segments:
+        if self.diarizer is None or not segments or not job.identify_speakers:
             return text
-        self._stage(job_id, "identifying_speakers")
+        self._stage(job.job_id, "identifying_speakers")
         try:
             turns = self.diarizer.diarize(audio_path)
             found = len({t.speaker for t in turns})

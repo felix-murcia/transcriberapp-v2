@@ -76,7 +76,8 @@ def test_success_registers_processes_completes_notifies_and_deletes_audio():
     svc.run("ana", "j1", "reunion", "resumen", "ana@x.com")
     assert [e[0] for e in history.events] == ["finish"]
     assert history.events[0] == ("finish", "j1", "T", "S")
-    assert processor.calls == [{"audio_path": "/audios/a.mp3", "mode": "resumen", "email": "ana@x.com", "job_id": "j1"}]
+    assert processor.calls == [{"audio_path": "/audios/a.mp3", "mode": "resumen", "email": "ana@x.com", "job_id": "j1",
+                                "identify_speakers": False}]
     assert notifier.sent == [("ana@x.com", "T", "S", "resumen", "j1")]
     assert library.deleted == ["/audios/a.mp3"]
 
@@ -257,7 +258,8 @@ def test_retry_start_explains_when_the_audio_is_gone_and_leaves_the_job_failed()
 def test_retry_run_reprocesses_the_stored_audio_under_the_same_job():
     svc, history, library, processor = build_retry(failed_record())
     svc.retry_run("ana", "j1")
-    assert processor.calls == [{"audio_path": "/audios/a.mp3", "mode": "tecnico", "email": None, "job_id": "j1"}]
+    assert processor.calls == [{"audio_path": "/audios/a.mp3", "mode": "tecnico", "email": None, "job_id": "j1",
+                                "identify_speakers": False}]
     assert history.events == [("finish", "j1", "T", "S")]
     assert library.deleted == ["/audios/a.mp3"]
 
@@ -294,3 +296,10 @@ def test_retry_falls_back_to_the_display_name_for_audios_stored_before_job_id_na
     svc.retry_start("ana", "j1")
     svc.retry_run("ana", "j1")
     assert processor.calls[0]["audio_path"] == "/audios/reunion.mp3"
+
+
+def test_the_speaker_option_reaches_the_processor_and_defaults_to_off():
+    service, _, _, processor, _ = build()
+    service.run("ana", "j1", "a", "resumen", None, audio_key="a", identify_speakers=True)
+    service.run("ana", "j2", "a", "resumen", None, audio_key="a")
+    assert [c["identify_speakers"] for c in processor.calls] == [True, False]

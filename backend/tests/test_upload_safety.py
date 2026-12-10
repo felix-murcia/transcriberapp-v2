@@ -191,3 +191,16 @@ def test_status_exposes_the_stage_only_while_processing(env):
     assert env.client.get(f"/api/status/{job_id}").json()["stage"] == "identifying_speakers"
     env.web.get_history_service().history.fail_job(job_id, "x")
     assert env.client.get(f"/api/status/{job_id}").json()["stage"] is None
+
+
+def test_the_speaker_option_chosen_with_the_first_chunk_reaches_the_job(env):
+    env.client.post(
+        "/api/upload-chunk",
+        data={"chunkIndex": "0", "totalChunks": "1", "uploadId": "up-sp", "nombre": "r", "modo": "resumen",
+              "extension": "mp3", "identifySpeakers": "true"},
+        files={"chunk": ("chunk_0", b"x")},
+    )
+    env.client.post("/api/upload-complete", data={"uploadId": "up-sp"})
+    send_chunk(env, upload_id="up-no")
+    env.client.post("/api/upload-complete", data={"uploadId": "up-no"})
+    assert [j["identify_speakers"] for j in env.jobs] == [True, False]
