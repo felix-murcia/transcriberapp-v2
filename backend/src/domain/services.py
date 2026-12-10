@@ -17,6 +17,7 @@ from backend.src.domain.ports import (
 )
 from backend.src.domain.entities import TranscriptionJob, ProcessingResult
 from backend.src.domain.exceptions import AudioValidationError, SummarizationError
+from backend.src.domain.speakers import TimedText, label_speakers
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ class TranscriptionService:
         formatter: OutputFormatterPort,
         job_repo: JobStatusRepositoryPort,
         save_files: bool = True,
+        diarizer=None,
     ):
         self.file_reader = file_reader
         self.validator = validator
@@ -44,6 +46,7 @@ class TranscriptionService:
         self.formatter = formatter
         self.job_repo = job_repo
         self.save_files = save_files
+        self.diarizer = diarizer  # optional SpeakerDiarizerPort
 
     def process_audio(self, job: TranscriptionJob) -> ProcessingResult:
         """Process an audio file through the complete transcription pipeline."""
@@ -66,6 +69,7 @@ class TranscriptionService:
             # 3. Transcribe
             logger.info("Validación OK. Transcribiendo: %s", audio_file.path)
             transcription_text, metadata = self.transcriber.transcribe(audio_file.path)
+            transcription_text = self._with_speakers(audio_file.path, transcription_text, metadata)
             logger.info("Transcripción obtenida (%d caracteres)", len(transcription_text))
             job.transcription_text = transcription_text
 
@@ -117,6 +121,19 @@ class TranscriptionService:
             job.error_message = str(e)
             self._update_job_status(job, error=str(e))
             raise
+
+    def _with_speakers(self, audio_path: str, text: str, metadata: dict) -> str:
+        """Label the transcript by speaker when possible; any failure keeps the plain transcript."""
+        segments = (metadata or {}).get("segments")
+        if self.diarizer is None or not segments:
+            return text
+        try:
+            turns = self.diarizer.diarize(audio_path)
+            labelled = label_speakers([TimedText(s["start"], s["end"], s["text"]) for s in segments], turns)
+        except Exception:
+            logger.exception("No se pudieron identificar los hablantes; se usa la transcripción sin etiquetar")
+            return text
+        return labelled or text
 
     def process_text(
         self, job: TranscriptionJob, text: str, save_files: bool | None = None

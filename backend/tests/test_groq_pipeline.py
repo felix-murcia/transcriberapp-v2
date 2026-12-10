@@ -1,6 +1,6 @@
 """Groq pipeline performance: speech-sized transcode and parallel chunk transcription."""
 import threading
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, mock_open, patch
 
 import pytest
 
@@ -38,7 +38,7 @@ def test_chunks_are_sent_in_parallel_but_joined_in_order(transcriber):
 
     def fake_send(path, name, ctype):
         barrier.wait()
-        return f"text-{name}"
+        return {"text": f"text-{name}", "segments": []}
 
     with patch.object(transcriber, "_to_mp3_chunks", return_value=(["/t/a", "/t/b"], "/nonexistent")), \
          patch.object(transcriber, "_send_chunk", side_effect=fake_send), \
@@ -52,7 +52,7 @@ def test_failure_in_any_chunk_fails_the_transcription(transcriber):
     def fake_send(path, name, ctype):
         if name.endswith("001.mp3"):
             raise TranscriptionError("boom")
-        return "ok"
+        return {"text": "ok", "segments": []}
 
     with patch.object(transcriber, "_to_mp3_chunks", return_value=(["/t/a", "/t/b", "/t/c"], "/nonexistent")), \
          patch.object(transcriber, "_send_chunk", side_effect=fake_send), \
@@ -81,3 +81,29 @@ def test_intermediate_files_are_named_after_the_audio_which_is_the_job_id(transc
 def shutil_rmtree(path):
     import shutil
     shutil.rmtree(path, ignore_errors=True)
+
+
+def test_timed_segments_are_returned_shifted_by_the_duration_of_previous_chunks(transcriber):
+    replies = {
+        "in-chunk-000.mp3": {"text": "a b", "segments": [{"start": 0.0, "end": 2.0, "text": "a"}, {"start": 2.0, "end": 4.0, "text": "b"}]},
+        "in-chunk-001.mp3": {"text": "c", "segments": [{"start": 0.5, "end": 1.5, "text": "c"}]},
+    }
+    with patch.object(transcriber, "_to_mp3_chunks", return_value=(["/t/a", "/t/b"], "/nonexistent")), \
+         patch.object(transcriber, "_send_chunk", side_effect=lambda p, name, c: replies[name]), \
+         patch.object(transcriber, "_chunk_duration", return_value=600.0), \
+         patch("os.path.getsize", return_value=1):
+        text, meta = transcriber.transcribe("/t/in.mp3")
+    assert text == "a b\nc"
+    assert meta["segments"] == [
+        {"start": 0.0, "end": 2.0, "text": "a"}, {"start": 2.0, "end": 4.0, "text": "b"},
+        {"start": 600.5, "end": 601.5, "text": "c"},
+    ]
+
+
+def test_requests_ask_for_verbose_json_to_get_segment_times(transcriber):
+    resp = Mock(status_code=200, headers={})
+    resp.json.return_value = {"text": " hola ", "segments": [{"start": 0, "end": 1, "text": " hola ", "avg_logprob": -0.1}]}
+    with patch("requests.post", return_value=resp) as post, patch("builtins.open", mock_open()):
+        out = transcriber._send_chunk("/t/a.mp3", "a.mp3", "audio/mpeg")
+    assert post.call_args.kwargs["data"]["response_format"] == "verbose_json"
+    assert out == {"text": "hola", "segments": [{"start": 0.0, "end": 1.0, "text": "hola"}]}

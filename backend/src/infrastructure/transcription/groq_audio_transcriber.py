@@ -88,8 +88,8 @@ class GroqAudioTranscriber(AudioTranscriberPort):
         )
         return chunks, tmp_dir
 
-    def _send_chunk(self, path: str, filename: str, content_type: str) -> str:
-        """Send one audio file to Groq with retry on 429."""
+    def _send_chunk(self, path: str, filename: str, content_type: str) -> dict:
+        """Send one audio file to Groq with retry on 429; returns ``{"text", "segments"}`` (times relative to the file)."""
         max_retries = 5
         for attempt in range(1, max_retries + 1):
             with open(path, "rb") as f:
@@ -97,7 +97,7 @@ class GroqAudioTranscriber(AudioTranscriberPort):
                     self.base_url,
                     headers={"Authorization": f"Bearer {self.api_key}"},
                     files={"file": (filename, f, content_type)},
-                    data={"model": self.model, "response_format": "json", "language": self.language},
+                    data={"model": self.model, "response_format": "verbose_json", "language": self.language},
                     timeout=REQUEST_TIMEOUT_S,
                 )
             logger.info(f"[GROQ] chunk={filename} attempt={attempt} status={resp.status_code}")
@@ -110,10 +110,36 @@ class GroqAudioTranscriber(AudioTranscriberPort):
             if resp.status_code != 200:
                 logger.error(f"[Groq API Error] HTTP {resp.status_code}: {resp.text[:300]}")
                 raise TranscriptionError("Error interno al transcribir el audio. Por favor, verifica la configuración de Groq o intenta más tarde.")
-            text = resp.json().get("text", "").strip()
-            logger.info(f"[GROQ] got {len(text)} chars")
-            return text
+            body = resp.json()
+            text = body.get("text", "").strip()
+            segments = [
+                {"start": float(sg.get("start", 0)), "end": float(sg.get("end", 0)), "text": str(sg.get("text", "")).strip()}
+                for sg in body.get("segments") or []
+            ]
+            logger.info(f"[GROQ] got {len(text)} chars, {len(segments)} segments")
+            return {"text": text, "segments": segments}
         raise TranscriptionError("Groq rate limit persists after max retries")
+
+    @staticmethod
+    def _chunk_duration(path: str) -> float:
+        probe = subprocess.run(
+            ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", path],
+            capture_output=True, text=True, timeout=30, check=True,
+        )
+        return float(json.loads(probe.stdout)["format"]["duration"])
+
+    def _timeline(self, chunks: list, replies: list) -> list:
+        """Segments of every chunk on the timeline of the whole audio (best effort: [] if durations are unknown)."""
+        segments, offset = [], 0.0
+        try:
+            for i, reply in enumerate(replies):
+                segments += [{**sg, "start": sg["start"] + offset, "end": sg["end"] + offset} for sg in reply["segments"]]
+                if i < len(chunks) - 1:
+                    offset += self._chunk_duration(chunks[i])
+        except Exception as exc:
+            logger.warning(f"[GROQ] sin marcas de tiempo globales: {exc}")
+            return []
+        return segments
 
     # ── public interface ────────────────────────────────────────────────────
 
@@ -139,10 +165,10 @@ class GroqAudioTranscriber(AudioTranscriberPort):
 
             # map() keeps the input order, so the joined text follows the audio timeline.
             with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL_CHUNKS, len(chunks))) as pool:
-                texts = list(pool.map(send, enumerate(chunks)))
+                replies = list(pool.map(send, enumerate(chunks)))
 
-            full_text = "\n".join(t for t in texts if t)
-            return full_text, {"model": self.model, "chunks": len(chunks)}
+            full_text = "\n".join(r["text"] for r in replies if r["text"])
+            return full_text, {"model": self.model, "chunks": len(chunks), "segments": self._timeline(chunks, replies)}
 
         finally:
             if tmp_dir and os.path.exists(tmp_dir):
