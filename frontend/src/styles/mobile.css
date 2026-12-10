@@ -151,6 +151,11 @@
     overflow-x: auto;
   }
 
+  /* En móvil las celdas de texto largo necesitan más ancho; la tabla se desplaza en horizontal */
+  .markdown-body td {
+    min-width: 11rem;
+  }
+
   .tasks-export {
     flex-wrap: wrap;
   }
