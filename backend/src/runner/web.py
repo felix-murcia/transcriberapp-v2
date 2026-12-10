@@ -329,6 +329,7 @@ def get_status(job_id: str, user: dict = Depends(require_user)):
         "summary": record.summary_output,
         "mode": record.mode,
         "error": record.error_message,
+        "stage": get_transcription_service().progress.get(record.job_id) if record.status == "processing" else None,
     }
 
 

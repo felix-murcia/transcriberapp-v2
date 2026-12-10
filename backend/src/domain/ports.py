@@ -31,6 +31,19 @@ class SpeakerDiarizerPort(ABC):
         ...
 
 
+class JobProgressPort(ABC):
+    """Port for the stage a running job is in, so the user can see what is happening (driven)."""
+
+    @abstractmethod
+    def report(self, job_id: str, stage: str) -> None: ...
+
+    @abstractmethod
+    def get(self, job_id: str) -> Optional[str]: ...
+
+    @abstractmethod
+    def clear(self, job_id: str) -> None: ...
+
+
 class AISummarizerPort(ABC):
     """Port for AI summarization services (driven)."""
 

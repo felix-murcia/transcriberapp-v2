@@ -83,6 +83,8 @@ function MainAppContent() {
           setRetryJobId(jobId)
           setRetryKind(data.transcription ? 'summary' : 'audio')
         } else {
+          const stageText = STAGE_TEXT[data.stage as string]
+          if (stageText) setStatusText(stageText)
           pollingRef.current = setTimeout(check, 3000)
         }
       } catch {
@@ -370,6 +372,12 @@ function MainAppContent() {
       </button>
     </div>
   )
+}
+
+const STAGE_TEXT: Record<string, string> = {
+  transcribing: 'Transcribiendo el audio…',
+  identifying_speakers: 'Identificando a los hablantes… (en audios largos puede tardar varios minutos)',
+  summarizing: 'Generando el resumen con IA…',
 }
 
 export default function MainApp() {

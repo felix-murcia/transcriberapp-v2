@@ -198,3 +198,45 @@ def test_without_segments_or_turns_the_plain_transcript_is_kept():
 def test_without_a_diarizer_nothing_changes():
     service, _ = _audio_service(None)
     assert service.process_audio(_job()).transcription_text == "hola buenas"
+
+
+# --- progress stages ---
+class _Progress:
+    def __init__(self):
+        self.events = []
+
+    def report(self, job_id, stage):
+        self.events.append((job_id, stage))
+
+    def clear(self, job_id):
+        self.events.append((job_id, None))
+
+
+def _progress_service(diarizer, progress, summarizer=None):
+    return TranscriptionService(
+        file_reader=_Reader(), validator=_Validator(), transcriber=_TimedTranscriber(),
+        summarizer=summarizer or _RecordingSummarizer(), formatter=FakeFormatter(), job_repo=FakeRepo(),
+        diarizer=diarizer, progress=progress,
+    )
+
+
+def test_the_service_reports_each_stage_and_clears_it_when_done():
+    progress = _Progress()
+    service = _progress_service(_Diarizer([SpeakerTurn(0, 4, "A")]), progress)
+    service.process_audio(_job())
+    assert progress.events == [
+        ("j", "transcribing"), ("j", "identifying_speakers"), ("j", "summarizing"), ("j", None)]
+
+
+def test_without_a_diarizer_the_speaker_stage_is_not_reported():
+    progress = _Progress()
+    _progress_service(None, progress).process_audio(_job())
+    assert [e[1] for e in progress.events] == ["transcribing", "summarizing", None]
+
+
+def test_the_stage_is_cleared_also_when_the_job_fails():
+    progress = _Progress()
+    service = _progress_service(None, progress, summarizer=_FailingSummarizer())
+    with pytest.raises(SummarizationError):
+        service.process_audio(_job())
+    assert progress.events[-1] == ("j", None)

@@ -38,6 +38,7 @@ class TranscriptionService:
         job_repo: JobStatusRepositoryPort,
         save_files: bool = True,
         diarizer=None,
+        progress=None,
     ):
         self.file_reader = file_reader
         self.validator = validator
@@ -47,6 +48,7 @@ class TranscriptionService:
         self.job_repo = job_repo
         self.save_files = save_files
         self.diarizer = diarizer  # optional SpeakerDiarizerPort
+        self.progress = progress  # optional JobProgressPort
 
     def process_audio(self, job: TranscriptionJob) -> ProcessingResult:
         """Process an audio file through the complete transcription pipeline."""
@@ -68,8 +70,9 @@ class TranscriptionService:
 
             # 3. Transcribe
             logger.info("Validación OK. Transcribiendo: %s", audio_file.path)
+            self._stage(job.job_id, "transcribing")
             transcription_text, metadata = self.transcriber.transcribe(audio_file.path)
-            transcription_text = self._with_speakers(audio_file.path, transcription_text, metadata)
+            transcription_text = self._with_speakers(job.job_id, audio_file.path, transcription_text, metadata)
             logger.info("Transcripción obtenida (%d caracteres)", len(transcription_text))
             job.transcription_text = transcription_text
 
@@ -78,6 +81,7 @@ class TranscriptionService:
                 self.formatter.save_transcription(job.job_id, transcription_text)
 
             # 5. Summarize with AI
+            self._stage(job.job_id, "summarizing")
             logger.info("Resumiendo con modo=%s", job.mode)
             try:
                 summary_output = self.summarizer.summarize(transcription_text, job.mode)
@@ -121,12 +125,19 @@ class TranscriptionService:
             job.error_message = str(e)
             self._update_job_status(job, error=str(e))
             raise
+        finally:
+            self._stage(job.job_id, None)
 
-    def _with_speakers(self, audio_path: str, text: str, metadata: dict) -> str:
+    def _stage(self, job_id: str, stage) -> None:
+        if self.progress is not None:
+            self.progress.report(job_id, stage) if stage else self.progress.clear(job_id)
+
+    def _with_speakers(self, job_id: str, audio_path: str, text: str, metadata: dict) -> str:
         """Label the transcript by speaker when possible; any failure keeps the plain transcript."""
         segments = (metadata or {}).get("segments")
         if self.diarizer is None or not segments:
             return text
+        self._stage(job_id, "identifying_speakers")
         try:
             turns = self.diarizer.diarize(audio_path)
             labelled = label_speakers([TimedText(s["start"], s["end"], s["text"]) for s in segments], turns)

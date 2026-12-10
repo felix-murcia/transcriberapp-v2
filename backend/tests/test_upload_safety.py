@@ -182,3 +182,12 @@ def test_single_request_upload_registers_the_job_before_answering(env):
     res = env.client.post("/api/process-audio", data={"mode": "resumen"}, files={"file": ("charla.mp3", b"x")})
     job_id = res.json()["job_id"]
     assert env.client.get(f"/api/status/{job_id}").json()["status"] == "processing"
+
+
+def test_status_exposes_the_stage_only_while_processing(env):
+    job_id = send_chunk(env, upload_id="up-9").json()["jobId"]
+    env.client.post("/api/upload-complete", data={"uploadId": "up-9"})
+    env.web.get_transcription_service().progress.report(job_id, "identifying_speakers")
+    assert env.client.get(f"/api/status/{job_id}").json()["stage"] == "identifying_speakers"
+    env.web.get_history_service().history.fail_job(job_id, "x")
+    assert env.client.get(f"/api/status/{job_id}").json()["stage"] is None
