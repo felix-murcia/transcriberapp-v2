@@ -21,16 +21,20 @@ export default function Header({ jobId, onNewJob, onProcess, canProcess, isProce
           <span className="app-logo"><Icon name="mic" size={18} /></span>
           TranscriberApp
         </span>
-        <span
-          className={`session-status ${isActive ? 'session-active' : ''}`}
-          title={isActive ? `Sesión activa: ${sessionName}` : 'Introduce un nombre de sesión de al menos 5 caracteres'}
-        >
-          {isActive ? sessionName : 'Falta nombre de sesión'}
-        </span>
       </h1>
+      <span
+        className={`session-status ${isActive ? 'session-active' : ''}`}
+        title={isActive ? `Sesión activa: ${sessionName}` : 'Introduce un nombre de sesión de al menos 5 caracteres'}
+      >
+        {isActive ? sessionName : 'Falta nombre de sesión'}
+      </span>
       {jobId && (
-        <p className="header-job-id">
-          Job ID: <code>{jobId}</code>
+        <p className="header-job-id" title={jobId}>
+          <span className="job-id-label">Job ID:</span>{' '}
+          {/* One span per section: on a narrow screen the ones that do not fit wrap out of sight (see mobile.css) */}
+          <code className="job-id-value">
+            {jobId.split('-').map((part, i, all) => <span key={i}>{i < all.length - 1 ? `${part}-` : part}</span>)}
+          </code>
         </p>
       )}
       <button type="button" className="btn btn-primary header-process" onClick={onProcess} disabled={!canProcess} title={processTitle}>
