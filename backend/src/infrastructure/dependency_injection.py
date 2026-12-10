@@ -8,6 +8,7 @@ from backend.src.infrastructure.validation import FFmpegAudioValidator
 from backend.src.infrastructure.transcription import GroqAudioTranscriber
 from backend.src.infrastructure.ai import providers
 from backend.src.infrastructure.output import LocalOutputFormatter
+from backend.src.infrastructure.job_progress import InMemoryJobProgress
 from backend.src.infrastructure.settings import Settings
 
 
@@ -48,4 +49,5 @@ def create_transcription_service(settings: Settings = None):
         job_repo=job_repo,
         save_files=True,
         diarizer=_create_diarizer(settings),
+        progress=InMemoryJobProgress(),
     )
