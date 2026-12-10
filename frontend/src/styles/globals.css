@@ -909,6 +909,16 @@ details[open] > summary.section-title::after,
   border-bottom-left-radius: 3px;
 }
 
+.chat-context-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 0;
+  font-size: 0.8rem;
+  color: var(--text-muted, var(--text));
+  cursor: pointer;
+}
+
 .chat-input-group {
   display: flex;
   gap: 8px;
