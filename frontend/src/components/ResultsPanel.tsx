@@ -77,15 +77,14 @@ export default function ResultsPanel({ results, activeMode = null }: ResultsPane
 
   if (!results) return null
 
-  // activeMode=null means history load → all closed
-  // activeMode=string means new processing → only that mode open
+  // Todas las tarjetas se muestran colapsadas; activeMode solo decide a cuál se desplaza la vista.
   const keySuffix = activeMode ?? 'history'
   const summaryEntries = Object.entries(results.summaries)
 
   return (
     <section className="results-section">
       {results.transcription && (
-        <details className="card" open={!activeMode}>
+        <details className="card">
           <summary className="section-title">Transcripción</summary>
           <div className="transcription-text">{results.transcription}</div>
         </details>
@@ -100,7 +99,6 @@ export default function ResultsPanel({ results, activeMode = null }: ResultsPane
             key={`${mode}-${keySuffix}`}
             ref={isActive ? activeRef : null}
             className="result-box"
-            open={isActive}
           >
             <summary>
               Modo: {modeLabel(mode)}
