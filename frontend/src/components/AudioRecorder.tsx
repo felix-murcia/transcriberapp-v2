@@ -28,6 +28,8 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
   const [isRecording, setIsRecording] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const uploadIdRef = useRef<string>('')
+  // Cancelar aborta las peticiones en vuelo y detiene el bucle de subida.
+  const abortRef = useRef<AbortController | null>(null)
 
   // ── Recording ────────────────────────────────────────────────────────────
 
@@ -81,6 +83,9 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
       ? `f-${await fingerprint(`${file.name}|${file.size}|${file.lastModified}`)}`
       : `r-${Date.now()}-${Math.random().toString(36).slice(2)}`
     uploadIdRef.current = sessionId
+    const controller = new AbortController()
+    abortRef.current = controller
+    const { signal } = controller
 
     setIsUploading(true)
     setUploadProgress(0)
@@ -94,7 +99,7 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
       // Skip the chunks the server already has from a previous attempt
       const received = new Set<number>()
       try {
-        const st = await fetch(`/api/upload-status/${sessionId}`)
+        const st = await fetch(`/api/upload-status/${sessionId}`, { signal })
         if (st.ok) (await st.json()).received.forEach((i: number) => received.add(i))
       } catch { /* no resume info: upload everything */ }
       // The last chunk may have been cut mid-write: always re-send it.
@@ -116,7 +121,7 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
         fd.append('extension', ext)
 
         try {
-          const res = await fetch('/api/upload-chunk', { method: 'POST', body: fd })
+          const res = await fetch('/api/upload-chunk', { method: 'POST', body: fd, signal })
           if (!res.ok) throw new Error(`Status ${res.status}`)
 
           // Increment completed and update UI
@@ -125,6 +130,7 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
           setUploadProgress(progress)
           setStatusText(`Subiendo (${completedChunks}/${totalChunks} partes)…`)
         } catch (err: any) {
+          if (signal.aborted) throw err
           if (retries < MAX_RETRIES) {
             console.warn(`Retry ${retries + 1} for chunk ${i} due to: ${err.message}`)
             // Exponential backoff buffer
@@ -138,7 +144,7 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
       // Concurrency Queue
       let currentChunkIndex = 0
       const workers = Array(MAX_CONCURRENCY).fill(null).map(async () => {
-        while (currentChunkIndex < totalChunks) {
+        while (currentChunkIndex < totalChunks && !signal.aborted) {
           const idx = currentChunkIndex++
           if (received.has(idx)) continue
           await uploadSingleChunk(idx)
@@ -147,12 +153,13 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
 
       // Wait for all chunks to finish uploading
       await Promise.all(workers)
+      if (signal.aborted) return
 
       setStatusText('Finalizando subida…')
       const completeForm = new FormData()
       completeForm.append('uploadId', sessionId)
 
-      const completeRes = await fetch('/api/upload-complete', { method: 'POST', body: completeForm })
+      const completeRes = await fetch('/api/upload-complete', { method: 'POST', body: completeForm, signal })
       const completeData = await completeRes.json()
 
       if (completeData.job_id) {
@@ -162,6 +169,8 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
         throw new Error(completeData.error || 'Error al completar la subida')
       }
     } catch (error: any) {
+      // Cancelada por el usuario: handleCancelUpload ya limpió la interfaz y avisó al servidor.
+      if (signal.aborted) return
       // Staged chunks are kept: selecting the same file again resumes instead of starting over.
       // Se libera el audio para reactivar «Cargar archivo» y poder reanudar.
       setAudioUrl(prev => {
@@ -172,9 +181,12 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
       onAudioAvailable?.(false)
       setStatusText(`Error: ${error.message}. Vuelve a seleccionar el archivo para reanudar.`)
     } finally {
-      setIsUploading(false)
-      setUploadProgress(-1)
-      uploadIdRef.current = ''
+      if (abortRef.current === controller) {
+        abortRef.current = null
+        setIsUploading(false)
+        setUploadProgress(-1)
+        uploadIdRef.current = ''
+      }
     }
   }
 
@@ -207,15 +219,26 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
   }
 
   const handleCancelUpload = async () => {
-    if (uploadIdRef.current) {
-      const fd = new FormData()
-      fd.append('uploadId', uploadIdRef.current)
-      await fetch('/api/upload-cancel', { method: 'POST', body: fd }).catch(() => { })
-      uploadIdRef.current = ''
-    }
+    const uploadId = uploadIdRef.current
+    // Primero se detiene la transferencia; si no, el bucle seguiría subiendo y acabaría procesando el audio.
+    abortRef.current?.abort()
+    abortRef.current = null
+    uploadIdRef.current = ''
     setIsUploading(false)
     setUploadProgress(-1)
+    // Se libera el audio para poder elegir otro archivo o reanudar este.
+    setAudioUrl(prev => {
+      if (prev) URL.revokeObjectURL(prev)
+      return ''
+    })
+    setAudioBlob(null)
+    onAudioAvailable?.(false)
     setStatusText('Subida cancelada.')
+    if (uploadId) {
+      const fd = new FormData()
+      fd.append('uploadId', uploadId)
+      await fetch('/api/upload-cancel', { method: 'POST', body: fd }).catch(() => { })
+    }
   }
 
   return (
