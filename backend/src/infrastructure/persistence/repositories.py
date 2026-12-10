@@ -39,7 +39,7 @@ class TranscriptionRepository:
     def __init__(self, session: Session):
         self.session = session
 
-    def create(self, *, user_id: int, job_id: str, audio_filename: str, audio_path: Optional[str], mode: str, email: Optional[str] = None) -> Transcription:
+    def create(self, *, user_id: int, job_id: str, audio_filename: str, audio_path: Optional[str], mode: str, email: Optional[str] = None, status: Optional[str] = None) -> Transcription:
         tr = Transcription(
             user_id=user_id,
             job_id=job_id,
@@ -47,6 +47,7 @@ class TranscriptionRepository:
             audio_path=audio_path,
             mode=mode,
             email=email,
+            **({"status": status} if status else {}),
         )
         self.session.add(tr)
         self.session.flush()
