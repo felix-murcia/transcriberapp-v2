@@ -13,7 +13,7 @@ _TEMPLATES_DIR = Path(__file__).parent / "prompt_templates"
 # Modes with a prompt template. "chat" has one but is not a summary mode (see SUMMARY_MODES).
 _MODES = (
     "resumen", "tecnico", "ejecutivo", "refinamiento", "bullet", "comparative",
-    "product_manager", "project_manager", "quality_assurance", "segunda_lectura", "chat",
+    "product_manager", "project_manager", "quality_assurance", "segunda_lectura", "tareas", "chat",
 )
 
 _env = Environment(loader=FileSystemLoader(_TEMPLATES_DIR), undefined=StrictUndefined, autoescape=False)
@@ -29,6 +29,7 @@ MODE_LABELS = {
     "project_manager": "Perspectiva Project Manager",
     "quality_assurance": "Perspectiva Quality Assurance",
     "segunda_lectura": "Segunda lectura (lo que se pudo escapar)",
+    "tareas": "Tareas estructuradas (exportables)",
 }
 
 # Modes a user can request; "chat" has a prompt but is not a summary mode.

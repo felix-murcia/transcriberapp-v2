@@ -79,8 +79,8 @@ def test_technical_prompt_does_not_ask_to_guess_versions():
 
 
 def test_summary_prompts_stay_within_a_token_budget():
-    """Guards against filler creeping back in: all summary prompts together stay under ~25k characters (examples included; raised for the second-reading mode)."""
-    assert sum(len(prompts.prompt_for(m)) for m in prompts.SUMMARY_MODES) <= 25000
+    """Guards against filler creeping back in: all summary prompts together stay under ~26.5k characters (examples included; raised for the second-reading and tasks modes)."""
+    assert sum(len(prompts.prompt_for(m)) for m in prompts.SUMMARY_MODES) <= 26500
 
 
 def test_default_point_limits_are_unchanged():
@@ -119,3 +119,13 @@ def test_second_reading_asks_for_evidence_and_looks_for_what_the_meeting_missed(
     assert "no inventes" in text
     assert (TEMPLATES / "_markers.j2").read_text() in prompts.prompt_for("segunda_lectura")
     assert (TEMPLATES / "_output_only.j2").read_text() in prompts.prompt_for("segunda_lectura")
+
+
+def test_tasks_mode_asks_for_a_machine_readable_json_array():
+    from backend.src.domain.modes import SummaryMode
+    assert SummaryMode.parse("tareas").value == "tareas" and "tareas" in prompts.SUMMARY_MODES
+    assert prompts.label_for("tareas") == "Tareas estructuradas (exportables)"
+    text = prompts.prompt_for("tareas")
+    for field in ("titulo", "responsable", "criterios_aceptacion", "prioridad", "estimacion", "cita"):
+        assert field in text, field
+    assert "únicamente" in text and "JSON" in text and "no inventes" in text.lower()

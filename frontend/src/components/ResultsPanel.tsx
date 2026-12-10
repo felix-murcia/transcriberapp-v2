@@ -1,3 +1,5 @@
+import '../styles/tasks.css'
+import { parseTasks, tasksToCsv, downloadText, type Task } from '../lib/tasks'
 import { useEffect, useRef, useState } from 'react'
 import { marked } from 'marked'
 import Icon from './Icon'
@@ -13,6 +15,7 @@ const MODE_LABELS: Record<string, string> = {
   project_manager: 'Project Manager',
   quality_assurance: 'Quality Assurance',
   segunda_lectura: 'Segunda lectura',
+  tareas: 'Tareas',
 }
 
 function modeLabel(mode: string) {
@@ -67,6 +70,36 @@ function PrintButton({ content }: { content: string }) {
   )
 }
 
+function TasksView({ tasks }: { tasks: Task[] }) {
+  if (tasks.length === 0) return <p className="history-empty">No se detectaron tareas.</p>
+  return (
+    <div className="tasks-view">
+      <div className="tasks-export">
+        <button type="button" onClick={() => downloadText('tareas.csv', tasksToCsv(tasks), 'text/csv')}>
+          Descargar CSV
+        </button>
+        <button type="button" onClick={() => downloadText('tareas.json', JSON.stringify(tasks, null, 2), 'application/json')}>
+          Descargar JSON
+        </button>
+      </div>
+      <table className="tasks-table">
+        <thead><tr><th>Tarea</th><th>Responsable</th><th>Prioridad</th><th>Estimación</th><th>Criterios de aceptación</th></tr></thead>
+        <tbody>
+          {tasks.map((t, i) => (
+            <tr key={i}>
+              <td><strong>{t.titulo}</strong><br /><small>{t.descripcion}</small></td>
+              <td>{t.responsable}</td>
+              <td>{t.prioridad}</td>
+              <td>{t.estimacion}</td>
+              <td>{t.criterios_aceptacion.length ? <ul>{t.criterios_aceptacion.map((c, j) => <li key={j}>{c}</li>)}</ul> : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export default function ResultsPanel({ results, activeMode = null }: ResultsPanelProps) {
   const activeRef = useRef<HTMLDetailsElement | null>(null)
 
@@ -94,6 +127,7 @@ export default function ResultsPanel({ results, activeMode = null }: ResultsPane
       {summaryEntries.map(([mode, summary]) => {
         const html = summary ? marked.parse(summary) as string : ''
         if (!html) return null
+        const tasks = mode === 'tareas' ? parseTasks(summary) : null
         const isActive = mode === activeMode
         return (
           <details
@@ -108,7 +142,9 @@ export default function ResultsPanel({ results, activeMode = null }: ResultsPane
                 <PrintButton content={html} />
               </span>
             </summary>
-            <div className="markdown-body" dangerouslySetInnerHTML={{ __html: html }} />
+            {tasks
+              ? <TasksView tasks={tasks} />
+              : <div className="markdown-body" dangerouslySetInnerHTML={{ __html: html }} />}
           </details>
         )
       })}
