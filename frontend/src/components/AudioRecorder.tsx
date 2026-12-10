@@ -15,9 +15,10 @@ interface AudioRecorderProps {
   onJobStarted?: (jobId: string) => void
   statusText: string
   setStatusText: (text: string) => void
+  identifySpeakers?: boolean
 }
 
-export default function AudioRecorder({ disabled = false, onAudioAvailable, onJobStarted, statusText, setStatusText }: AudioRecorderProps) {
+export default function AudioRecorder({ disabled = false, onAudioAvailable, onJobStarted, statusText, setStatusText, identifySpeakers = false }: AudioRecorderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<BlobPart[]>([])
@@ -119,6 +120,7 @@ export default function AudioRecorder({ disabled = false, onAudioAvailable, onJo
         fd.append('nombre', filename)
         fd.append('modo', 'resumen')
         fd.append('extension', ext)
+        if (identifySpeakers) fd.append('identifySpeakers', 'true')
 
         try {
           const res = await fetch('/api/upload-chunk', { method: 'POST', body: fd, signal })

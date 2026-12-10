@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import '../styles/speakers.css'
 
 const MODO_OPTIONS = [
   { value: 'resumen', label: 'Resumen' },
@@ -20,6 +20,8 @@ interface FormConfigProps {
   setEmail?: (email: string) => void
   modo?: string
   setModo?: (modo: string) => void
+  identifySpeakers?: boolean
+  setIdentifySpeakers?: (value: boolean) => void
 }
 
 export default function FormConfig({
@@ -28,6 +30,8 @@ export default function FormConfig({
   setEmail,
   modo = 'resumen',
   setModo,
+  identifySpeakers = false,
+  setIdentifySpeakers,
 }: FormConfigProps) {
   const localEmail = email || ''
   const localModo = modo || 'resumen'
@@ -65,6 +69,19 @@ export default function FormConfig({
           </select>
         </div>
       </div>
+      <label className="speakers-option" htmlFor="identifySpeakers">
+        <input
+          type="checkbox"
+          id="identifySpeakers"
+          checked={identifySpeakers}
+          onChange={(e) => setIdentifySpeakers?.(e.target.checked)}
+          disabled={disabled}
+        />
+        <span>
+          Identificar hablantes
+          <small>Etiqueta quién dice qué (útil en reuniones con varias personas). Añade unos 15 min por hora de audio. Márcalo antes de subir o grabar el audio.</small>
+        </span>
+      </label>
     </section>
   )
 }
