@@ -79,8 +79,8 @@ def test_technical_prompt_does_not_ask_to_guess_versions():
 
 
 def test_summary_prompts_stay_within_a_token_budget():
-    """Guards against filler creeping back in: all summary prompts together stay under ~26.5k characters (examples included; raised for the second-reading and tasks modes)."""
-    assert sum(len(prompts.prompt_for(m)) for m in prompts.SUMMARY_MODES) <= 26500
+    """Guards against filler creeping back in: all summary prompts together stay under ~30k characters (examples included; raised for the second-reading, tasks and interview modes)."""
+    assert sum(len(prompts.prompt_for(m)) for m in prompts.SUMMARY_MODES) <= 30000
 
 
 def test_default_point_limits_are_unchanged():
@@ -129,3 +129,21 @@ def test_tasks_mode_asks_for_a_machine_readable_json_array():
     for field in ("titulo", "responsable", "criterios_aceptacion", "prioridad", "estimacion", "cita"):
         assert field in text, field
     assert "únicamente" in text and "JSON" in text and "no inventes" in text.lower()
+
+
+def test_interview_is_a_requestable_mode_with_its_label():
+    from backend.src.domain.modes import SummaryMode
+    assert "entrevista" in prompts.SUMMARY_MODES
+    assert SummaryMode.parse("entrevista").value == "entrevista"
+    assert prompts.label_for("entrevista") == "Entrevista de trabajo (evaluación del candidato)"
+
+
+def test_interview_reviews_every_question_strictly_and_with_evidence():
+    text = prompts.prompt_for("entrevista").lower()
+    for needle in (
+        "cada pregunta", "candidato", "entrevistador", "puntos fuertes", "puntos débiles",
+        "respuesta mejorada", "nota", "cita", "estricto", "honest",
+    ):
+        assert needle in text, needle
+    assert "no inventes" in text
+    assert (TEMPLATES / "_output_only.j2").read_text() in prompts.prompt_for("entrevista")
