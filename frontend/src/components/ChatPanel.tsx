@@ -19,6 +19,7 @@ export default function ChatPanel({ isOpen, onClose, transcription, summaries, j
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [isStreaming, setIsStreaming] = useState(false)
+  const [includeTranscription, setIncludeTranscription] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const loadedJobRef = useRef<string>('')
 
@@ -70,7 +71,7 @@ export default function ChatPanel({ isOpen, onClose, transcription, summaries, j
       const res = await fetch('/api/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: msg, transcription, summaries, history }),
+        body: JSON.stringify({ job_id: jobId, message: msg, history, include_transcription: includeTranscription }),
       })
 
       if (!res.body) throw new Error('No stream body')
@@ -128,6 +129,14 @@ export default function ChatPanel({ isOpen, onClose, transcription, summaries, j
         ))}
         <div ref={messagesEndRef} />
       </div>
+      <label className="chat-context-option">
+        <input
+          type="checkbox"
+          checked={includeTranscription}
+          onChange={(e) => setIncludeTranscription(e.target.checked)}
+        />
+        Incluir la transcripción completa (más precisa, gasta más tokens)
+      </label>
       <div className="chat-input-group">
         <input
           type="text"

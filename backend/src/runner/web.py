@@ -437,13 +437,14 @@ def get_conversation(job_id: str, user: dict = Depends(require_user)):
 
 @functools.lru_cache(maxsize=1)
 def get_chat_service() -> ChatService:
-    return ChatService(create_chat(get_settings()))
+    return ChatService(create_chat(get_settings()), get_history_service())
 
 
 @_api.post("/api/chat/stream")
-async def chat_stream(payload: ChatStreamIn):
+async def chat_stream(payload: ChatStreamIn, user: dict = Depends(require_user)):
     """Stream a chat response about a transcription."""
-    chunks = get_chat_service().stream(payload.message, payload.transcription, payload.summaries, payload.history)
+    chunks = get_chat_service().stream(
+        owner_of(user), payload.job_id, payload.message, payload.history, payload.include_transcription)
     return StreamingResponse(
         chunks,
         media_type="text/plain",
