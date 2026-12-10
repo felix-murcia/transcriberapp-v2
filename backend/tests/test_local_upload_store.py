@@ -28,6 +28,7 @@ def test_metadata_roundtrip_and_missing(tmp_path):
     s.put_metadata("ana", "u1", {"extension": "mp3", "name": "a", "mode": "resumen", "email": "", "total": "3"})
     assert s.get_metadata("ana", "u1") == {
         "extension": "mp3", "name": "a", "mode": "resumen", "email": "", "total": "3", "job_id": "",
+        "speakers": "",
     }
 
 
@@ -94,3 +95,13 @@ def test_received_indices_lists_stored_chunks_sorted(tmp_path):
     for i in (3, 0, 12):
         s.put_chunk("ana", "u1", i, b"x")
     assert s.received_indices("ana", "u1") == [0, 3, 12]
+
+
+def test_metadata_keeps_the_speaker_option_and_reads_old_files_as_off(tmp_path):
+    s = store(tmp_path)
+    s.put_metadata("ana", "u1", {"extension": "mp3", "name": "n", "mode": "resumen", "email": "", "total": "1",
+                                 "job_id": "j", "speakers": "1"})
+    assert s.get_metadata("ana", "u1")["speakers"] == "1"
+    path = next((tmp_path / "chunks").rglob("metadata.txt"))
+    path.write_text("mp3\nn\nresumen\n\n1\nj")  # written before the option existed
+    assert s.get_metadata("ana", "u1")["speakers"] == ""

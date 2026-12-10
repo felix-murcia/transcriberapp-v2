@@ -26,6 +26,7 @@ function MainAppContent() {
   const [results, setResults] = useState<ProcessingResult | null>(null)
   const [email, setEmail] = useState('')
   const [modo, setModo] = useState('resumen')
+  const [identifySpeakers, setIdentifySpeakers] = useState(false)
   const handleSetModo = (m: string) => { setModo(m); setStatusText('') }
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null)
   const [statusText, setStatusText] = useState('')
@@ -205,6 +206,7 @@ function MainAppContent() {
       const fd = new FormData()
       fd.append('file', audioBlob, 'audio.webm')
       fd.append('mode', modo)
+      if (identifySpeakers) fd.append('identifySpeakers', 'true')
       if (email) fd.append('email', email)
 
       const res = await fetch('/api/process-audio', { method: 'POST', body: fd })
@@ -309,6 +311,8 @@ function MainAppContent() {
           setEmail={setEmail}
           modo={modo}
           setModo={handleSetModo}
+          identifySpeakers={identifySpeakers}
+          setIdentifySpeakers={setIdentifySpeakers}
         />
         {!results && (
           <AudioRecorder
@@ -317,6 +321,7 @@ function MainAppContent() {
             onJobStarted={handleJobStarted}
             statusText={statusText}
             setStatusText={setStatusText}
+            identifySpeakers={identifySpeakers}
           />
         )}
         <div className="process-section">

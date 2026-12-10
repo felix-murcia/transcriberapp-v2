@@ -67,7 +67,8 @@ def test_first_chunk_stores_normalised_single_line_metadata(svc):
     first_chunk(svc, name="../../etc/Pass\nwd.mp3", mode="resumen\nx", email="a@x.com\nb")
     meta = dict(svc.store.meta[("ana", "up-1")])
     assert meta.pop("job_id")
-    assert meta == {"extension": "mp3", "name": "pass_wd", "mode": "resumen x", "email": "a@x.com b", "total": "1"}
+    assert meta == {"extension": "mp3", "name": "pass_wd", "mode": "resumen x", "email": "a@x.com b", "total": "1",
+                    "speakers": ""}
 
 
 def test_complete_assembles_and_returns_job_data(svc):
@@ -284,3 +285,10 @@ def test_cancel_never_removes_a_job_that_already_left_the_uploading_state(tracke
     history.jobs[job_id]["status"] = "processing"
     svc.cancel("ana", "up-1")
     assert job_id in history.jobs
+
+
+def test_the_speaker_option_chosen_at_upload_time_survives_until_complete(svc):
+    first_chunk(svc, identify_speakers=True)
+    assert svc.complete("ana", "up-1").identify_speakers is True
+    first_chunk(svc, upload_id="up-2")
+    assert svc.complete("ana", "up-2").identify_speakers is False

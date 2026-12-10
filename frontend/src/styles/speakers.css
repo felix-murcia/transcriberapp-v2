@@ -1,0 +1,21 @@
+.speakers-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+  cursor: pointer;
+}
+
+.speakers-option input {
+  margin-top: 0.25rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+}
+
+.speakers-option small {
+  display: block;
+  margin-top: 0.15rem;
+  opacity: 0.75;
+  font-size: 0.85em;
+}

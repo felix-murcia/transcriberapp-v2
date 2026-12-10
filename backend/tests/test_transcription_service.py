@@ -167,8 +167,9 @@ def _audio_service(diarizer, transcriber=None):
     return service, summarizer
 
 
-def _job():
-    return TranscriptionJob(job_id="j", audio_filename="a.mp3", audio_path="/a.mp3", mode="resumen", email=None)
+def _job(identify_speakers=True):
+    return TranscriptionJob(job_id="j", audio_filename="a.mp3", audio_path="/a.mp3", mode="resumen", email=None,
+                            identify_speakers=identify_speakers)
 
 
 def test_with_a_diarizer_the_transcript_and_the_summary_input_are_labelled_by_speaker():
@@ -254,3 +255,16 @@ def test_up_to_the_limit_the_speakers_are_kept():
     service, _ = _audio_service(_Diarizer([SpeakerTurn(0, 2, "A"), SpeakerTurn(2, 4, "B")]))
     service.max_speakers = 2
     assert service.process_audio(_job()).transcription_text == "Hablante 1: hola\nHablante 2: buenas"
+
+
+# --- speaker identification is opt-in per job ---
+def test_a_job_that_did_not_ask_for_speakers_is_never_diarized():
+    diarizer = _Diarizer([SpeakerTurn(0, 2, "A"), SpeakerTurn(2, 4, "B")])
+    progress = _Progress()
+    service = _progress_service(diarizer, progress)
+    assert service.process_audio(_job(identify_speakers=False)).transcription_text == "hola buenas"
+    assert diarizer.paths == [] and "identifying_speakers" not in [e[1] for e in progress.events]
+
+
+def test_jobs_do_not_identify_speakers_unless_asked():
+    assert TranscriptionJob("j", "a", "/a", "resumen", None).identify_speakers is False
