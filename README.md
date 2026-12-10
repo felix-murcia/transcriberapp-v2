@@ -31,7 +31,7 @@ Aplicación autoalojada para transcribir audio y resumirlo con IA. Subes o graba
   | `project_manager` | Perspectiva Project Manager | Estado, hitos, bloqueos y recursos |
   | `quality_assurance` | Perspectiva QA | Escenarios de prueba, huecos de cobertura y riesgos |
 
-- **Procesamiento en segundo plano.** El cliente recibe un `job_id` y consulta `/api/status/{job_id}` (`pending`, `processing`, `completed`, `failed`).
+- **Procesamiento en segundo plano.** El cliente recibe un `job_id` y consulta `/api/status/{job_id}` (`uploading`, `pending`, `processing`, `completed`, `failed`; `404` si el trabajo no existe).
 - **Recuperación ante fallos, sin repetir trabajo ni volver a subir el audio:**
   - Si falla el resumen, **Reintentar resumen** reutiliza la transcripción guardada (no vuelve a gastar Groq).
   - Si falla antes de transcribir, **Reintentar con el audio guardado** reutiliza el audio del servidor.
@@ -57,7 +57,7 @@ runner/web.py (FastAPI)  ──►  application (casos de uso)  ──►  domai
 
 Flujo de un audio:
 
-1. `upload-chunk` × N → `upload-complete`: se ensambla el audio como `audios/<job_id>.<ext>` y se encola el trabajo.
+1. `upload-chunk` × N → `upload-complete`: el trabajo se crea con la primera parte (estado `uploading`, el `jobId` viaja en la respuesta); `upload-complete` ensambla `audios/<job_id>.<ext>`, lo pasa a `processing` y lo encola. Cancelar o borrar un trabajo en subida elimina el registro y sus partes; volver a elegir el mismo fichero reanuda la subida bajo el mismo trabajo.
 2. Groq transcribe → se guarda la transcripción.
 3. El proveedor de IA genera el resumen → se guarda el resultado y se libera el audio.
 4. El cliente consulta `/api/status/{job_id}` hasta `completed` o `failed`.
@@ -222,7 +222,7 @@ Todas las rutas `/api/*` (salvo las de autenticación) requieren sesión.
 | `POST` | `/api/process-text` | Resume un texto ya transcrito |
 | `POST` | `/api/upload-chunk` | Sube una parte de un fichero grande |
 | `GET` | `/api/upload-status/{upload_id}` | Partes ya recibidas (para reanudar) |
-| `POST` | `/api/upload-complete` | Ensambla las partes y encola el trabajo |
+| `POST` | `/api/upload-complete` | Ensambla las partes, pasa el trabajo a `processing` y lo encola |
 | `POST` | `/api/upload-cancel` | Descarta una subida parcial |
 | `GET` | `/api/status/{job_id}` | Estado, transcripción, resumen y error del trabajo |
 | `POST` | `/api/retry-summary/{job_id}` | Reintenta solo el resumen con la transcripción guardada |
