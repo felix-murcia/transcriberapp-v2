@@ -261,6 +261,12 @@ function MainAppContent() {
     setShowHistory(false)
   }
 
+  const processTitle = modoAlreadyProcessed
+    ? 'Este modo ya fue procesado para este audio'
+    : canProcess
+      ? 'Enviar y procesar'
+      : 'Requiere sesión activa y audio o transcripción cargada'
+
   const panelOpen = showChat || showHistory
   const closePanels = () => { setShowChat(false); setShowHistory(false) }
 
@@ -274,7 +280,14 @@ function MainAppContent() {
 
   return (
     <div className="app-container">
-      <Header jobId={results?.jobId} onNewJob={results && !isProcessing ? handleNewJob : undefined} />
+      <Header
+        jobId={results?.jobId}
+        onNewJob={results && !isProcessing ? handleNewJob : undefined}
+        onProcess={handleProcess}
+        canProcess={canProcess}
+        isProcessing={isProcessing}
+        processTitle={processTitle}
+      />
       <main className="main-content">
         <SessionSetup />
         <FormConfig
@@ -311,24 +324,6 @@ function MainAppContent() {
               {retryKind === 'summary' ? 'Reintentar resumen' : 'Reintentar con el audio guardado'}
             </button>
           )}
-          <button
-            className="btn btn-primary btn-process"
-            onClick={handleProcess}
-            disabled={!canProcess}
-            title={
-              modoAlreadyProcessed
-                ? 'Este modo ya fue procesado para este audio'
-                : canProcess
-                  ? 'Enviar y procesar'
-                  : 'Requiere sesión activa y audio o transcripción cargada'
-            }
-          >
-            {isProcessing ? (
-              <><Icon name="loader" spin /> Procesando…</>
-            ) : (
-              <><Icon name="send" /> Enviar y procesar</>
-            )}
-          </button>
         </div>
       </main>
 
