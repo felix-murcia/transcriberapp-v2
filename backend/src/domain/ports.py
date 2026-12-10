@@ -6,6 +6,7 @@ Copied from legacy and adjusted import paths.
 from abc import ABC, abstractmethod
 from typing import Optional, List, Dict, Any
 
+from .speakers import SpeakerTurn
 from .entities import AudioFile, ConversationMessage, TranscriptionRecord, ValidationResult
 
 
@@ -18,6 +19,15 @@ class AudioTranscriberPort(ABC):
 
         Returns a tuple ``(transcription_text, metadata)``.
         """
+        ...
+
+
+class SpeakerDiarizerPort(ABC):
+    """Port that finds who speaks when in an audio (driven)."""
+
+    @abstractmethod
+    def diarize(self, audio_path: str) -> List[SpeakerTurn]:
+        """Speaker turns of the audio, in any order; empty if it cannot tell."""
         ...
 
 

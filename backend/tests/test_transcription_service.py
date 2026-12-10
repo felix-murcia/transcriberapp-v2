@@ -126,3 +126,75 @@ def test_failed_summary_raises_an_error_that_carries_the_transcription():
 
     assert info.value.transcription_text == "texto transcrito"
     assert "402 sin crédito" in str(info.value)
+
+
+# --- speaker labelling (optional diarizer) ---
+from backend.src.domain.speakers import SpeakerTurn
+
+
+class _TimedTranscriber:
+    def transcribe(self, path):
+        return "hola buenas", {"segments": [
+            {"start": 0.0, "end": 2.0, "text": "hola"}, {"start": 2.0, "end": 4.0, "text": "buenas"}]}
+
+
+class _Diarizer:
+    def __init__(self, turns=None, raises=None):
+        self.turns, self.raises, self.paths = turns, raises, []
+
+    def diarize(self, path):
+        self.paths.append(path)
+        if self.raises:
+            raise self.raises
+        return self.turns
+
+
+class _RecordingSummarizer:
+    def __init__(self):
+        self.seen = None
+
+    def summarize(self, text, mode):
+        self.seen = text
+        return "resumen"
+
+
+def _audio_service(diarizer, transcriber=None):
+    summarizer = _RecordingSummarizer()
+    service = TranscriptionService(
+        file_reader=_Reader(), validator=_Validator(), transcriber=transcriber or _TimedTranscriber(),
+        summarizer=summarizer, formatter=FakeFormatter(), job_repo=FakeRepo(), diarizer=diarizer,
+    )
+    return service, summarizer
+
+
+def _job():
+    return TranscriptionJob(job_id="j", audio_filename="a.mp3", audio_path="/a.mp3", mode="resumen", email=None)
+
+
+def test_with_a_diarizer_the_transcript_and_the_summary_input_are_labelled_by_speaker():
+    diarizer = _Diarizer([SpeakerTurn(0, 2, "A"), SpeakerTurn(2, 4, "B")])
+    service, summarizer = _audio_service(diarizer)
+    job = _job()
+    result = service.process_audio(job)
+    assert result.transcription_text == "Hablante 1: hola\nHablante 2: buenas"
+    assert summarizer.seen == result.transcription_text and diarizer.paths == ["/a.mp3"]
+
+
+def test_a_failing_diarizer_falls_back_to_the_plain_transcript():
+    service, summarizer = _audio_service(_Diarizer(raises=RuntimeError("sin modelo")))
+    assert service.process_audio(_job()).transcription_text == "hola buenas"
+
+
+def test_without_segments_or_turns_the_plain_transcript_is_kept():
+    class Plain:
+        def transcribe(self, path):
+            return "solo texto", {}
+    service, _ = _audio_service(_Diarizer([SpeakerTurn(0, 1, "A")]), transcriber=Plain())
+    assert service.process_audio(_job()).transcription_text == "solo texto"
+    service, _ = _audio_service(_Diarizer([]))
+    assert service.process_audio(_job()).transcription_text == "hola buenas"
+
+
+def test_without_a_diarizer_nothing_changes():
+    service, _ = _audio_service(None)
+    assert service.process_audio(_job()).transcription_text == "hola buenas"
