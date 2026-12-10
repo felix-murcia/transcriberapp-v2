@@ -39,6 +39,7 @@ class TranscriptionService:
         save_files: bool = True,
         diarizer=None,
         progress=None,
+        max_speakers: int = 8,
     ):
         self.file_reader = file_reader
         self.validator = validator
@@ -49,6 +50,7 @@ class TranscriptionService:
         self.save_files = save_files
         self.diarizer = diarizer  # optional SpeakerDiarizerPort
         self.progress = progress  # optional JobProgressPort
+        self.max_speakers = max_speakers  # more than this means the clustering failed (a meeting is not a crowd)
 
     def process_audio(self, job: TranscriptionJob) -> ProcessingResult:
         """Process an audio file through the complete transcription pipeline."""
@@ -140,6 +142,10 @@ class TranscriptionService:
         self._stage(job_id, "identifying_speakers")
         try:
             turns = self.diarizer.diarize(audio_path)
+            found = len({t.speaker for t in turns})
+            if found > self.max_speakers:
+                logger.warning("Diarización descartada: %d hablantes (máximo %d); se usa la transcripción sin etiquetar", found, self.max_speakers)
+                return text
             labelled = label_speakers([TimedText(s["start"], s["end"], s["text"]) for s in segments], turns)
         except Exception:
             logger.exception("No se pudieron identificar los hablantes; se usa la transcripción sin etiquetar")

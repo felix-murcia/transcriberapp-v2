@@ -91,3 +91,14 @@ def test_it_can_be_forced_off_or_on(tmp_path):
 def test_the_clustering_threshold_is_configurable(tmp_path):
     diarizer = _create_diarizer(Settings.from_env({**_models(tmp_path), "DIARIZATION_THRESHOLD": "0.7"}))
     assert diarizer.threshold == 0.7
+
+
+def test_defaults_are_tuned_so_a_single_speaker_is_not_split_and_cpu_is_used():
+    settings = Settings.from_env({})
+    assert settings.diarization_threshold == 0.7
+    assert settings.diarization_threads == 4
+
+
+def test_threads_are_configurable_and_reach_the_adapter(tmp_path):
+    diarizer = _create_diarizer(Settings.from_env({**_models(tmp_path), "DIARIZATION_THREADS": "6"}))
+    assert diarizer.num_threads == 6

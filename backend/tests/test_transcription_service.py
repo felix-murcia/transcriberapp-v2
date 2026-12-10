@@ -240,3 +240,17 @@ def test_the_stage_is_cleared_also_when_the_job_fails():
     with pytest.raises(SummarizationError):
         service.process_audio(_job())
     assert progress.events[-1] == ("j", None)
+
+
+# --- implausible speaker counts ---
+def test_too_many_speakers_is_a_clustering_failure_so_the_plain_transcript_is_kept():
+    turns = [SpeakerTurn(0, 2, "A"), SpeakerTurn(2, 4, "B"), SpeakerTurn(4, 6, "C")]
+    service, summarizer = _audio_service(_Diarizer(turns))
+    service.max_speakers = 2
+    assert service.process_audio(_job()).transcription_text == "hola buenas"
+
+
+def test_up_to_the_limit_the_speakers_are_kept():
+    service, _ = _audio_service(_Diarizer([SpeakerTurn(0, 2, "A"), SpeakerTurn(2, 4, "B")]))
+    service.max_speakers = 2
+    assert service.process_audio(_job()).transcription_text == "Hablante 1: hola\nHablante 2: buenas"
