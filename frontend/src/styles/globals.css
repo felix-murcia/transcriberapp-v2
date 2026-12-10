@@ -72,7 +72,7 @@ body {
   background-attachment: fixed;
   min-height: 100vh;
   padding: 24px 20px 96px;
-  max-width: 960px;
+  max-width: 90%;
   margin: 0 auto;
   -webkit-font-smoothing: antialiased;
 }
@@ -814,11 +814,26 @@ details[open] > summary.section-title::after,
   padding: 8px 12px;
   border: 1px solid var(--border);
   text-align: left;
+  vertical-align: top;
+  line-height: 1.45;
 }
 
+/* Las columnas cortas (Probabilidad, Impacto…) no se estrujan: encabezado en una línea y ancho mínimo por celda */
 .markdown-body th {
   background-color: var(--surface-2);
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.markdown-body td {
+  min-width: 7rem;
+  overflow-wrap: break-word;
+  hyphens: none;
+}
+
+/* Si con esos mínimos la tabla no cabe, se desplaza en horizontal en vez de romper palabras */
+.markdown-body {
+  overflow-x: auto;
 }
 
 .markdown-body hr {
@@ -1154,6 +1169,7 @@ details[open] > summary.section-title::after,
 /* Responsive */
 @media (max-width: 768px) {
   body {
+    max-width: 100%;
     padding: 16px 12px 96px;
   }
 
@@ -1194,6 +1210,10 @@ details[open] > summary.section-title::after,
     left: 12px;
     bottom: auto;
   }
+
+  body {
+    max-width: 100%;
+  }  
 }
 
 /* Accesibilidad */
