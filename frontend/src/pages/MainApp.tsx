@@ -326,6 +326,8 @@ function MainAppContent() {
           setModo={handleSetModo}
           identifySpeakers={identifySpeakers}
           setIdentifySpeakers={setIdentifySpeakers}
+          firstPassOnly={!results && audioTranscription === null && historyTranscription === null}
+          modeBusy={isProcessing}
         />
         {!results && (
           <AudioRecorder

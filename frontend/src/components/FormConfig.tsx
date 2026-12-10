@@ -23,6 +23,10 @@ interface FormConfigProps {
   setModo?: (modo: string) => void
   identifySpeakers?: boolean
   setIdentifySpeakers?: (value: boolean) => void
+  /** No transcription yet: the first analysis is always the summary, other modes come afterwards */
+  firstPassOnly?: boolean
+  /** A mode is being generated right now */
+  modeBusy?: boolean
 }
 
 export default function FormConfig({
@@ -33,6 +37,8 @@ export default function FormConfig({
   setModo,
   identifySpeakers = false,
   setIdentifySpeakers,
+  firstPassOnly = false,
+  modeBusy = false,
 }: FormConfigProps) {
   const localEmail = email || ''
   const localModo = modo || 'resumen'
@@ -59,15 +65,23 @@ export default function FormConfig({
           <select
             id="modo"
             className="form-control"
-            value={localModo}
+            value={firstPassOnly ? 'resumen' : localModo}
             onChange={(e) => setModo?.(e.target.value)}
-            disabled={disabled}
+            disabled={disabled || firstPassOnly || modeBusy}
             aria-label="Selecciona el modo de procesamiento"
+            aria-describedby={firstPassOnly || modeBusy ? 'modoHint' : undefined}
           >
             {MODO_OPTIONS.map(opt => (
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
           </select>
+          {!disabled && (firstPassOnly || modeBusy) && (
+            <small id="modoHint" className="form-hint">
+              {modeBusy
+                ? 'Espera a que termine el análisis en curso para elegir otro modo.'
+                : 'Primero se transcribe y se hace el resumen; al terminar podrás elegir cualquier otro modo.'}
+            </small>
+          )}
         </div>
       </div>
       <label className="speakers-option" htmlFor="identifySpeakers">
