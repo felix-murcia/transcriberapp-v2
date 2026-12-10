@@ -37,7 +37,7 @@ Aplicación autoalojada para transcribir audio y resumirlo con IA. Subes o graba
   - Si falla antes de transcribir, **Reintentar con el audio guardado** reutiliza el audio del servidor.
   - Al arrancar, los trabajos que quedaron a medias (por un reinicio) se marcan como fallidos y son reintentables.
 - **Re-resumir sin re-transcribir:** carga una transcripción del historial y ejecuta otro modo sobre el texto guardado.
-- **Chat en streaming** (SSE) basado solo en la transcripción y los resúmenes generados.
+- **Chat en streaming** basado solo en el contenido del trabajo. El servidor carga el contexto por `job_id`: por defecto envía los resúmenes y, a petición, la transcripción completa; el historial se recorta a los últimos 10 mensajes para ahorrar tokens.
 - **Historial persistente** (PostgreSQL, o SQLite en local): cada audio agrupa sus resúmenes por modo; se puede renombrar, borrar y recargar. **Borrar un trabajo elimina también todos sus ficheros del disco.**
 - **Notificación por email** opcional al terminar (`mailutils`).
 - **Autenticación OAuth2** contra un servidor externo, con sesión por cookie firmada y comprobación de origen (CSRF).
@@ -239,7 +239,7 @@ Todas las rutas `/api/*` (salvo las de autenticación) requieren sesión.
 | `DELETE` | `/api/transcriptions/{job_id}` | Elimina el registro **y todos los ficheros del trabajo** |
 | `POST` | `/api/conversations` | Guarda un mensaje de chat |
 | `GET` | `/api/conversations/{job_id}` | Mensajes de un trabajo |
-| `POST` | `/api/chat/stream` | Respuesta del chat en streaming (SSE) |
+| `POST` | `/api/chat/stream` | Respuesta del chat en streaming (`job_id`, `message`, `history`, `include_transcription`) |
 
 **Formatos de audio:** `.mp3`, `.webm`, `.wav`, `.m4a`, `.ogg`.
 

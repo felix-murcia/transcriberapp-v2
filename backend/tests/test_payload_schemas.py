@@ -43,7 +43,7 @@ def test_rename_requires_string_and_keeps_400_for_blank(client):
 
 
 def test_chat_blank_message_is_still_400(client):
-    assert client.post("/api/chat/stream", json={"message": ""}).status_code == 400
+    assert client.post("/api/chat/stream", json={"job_id": "j", "message": ""}).status_code == 400
 
 
 def test_process_text_blank_is_still_400(client):

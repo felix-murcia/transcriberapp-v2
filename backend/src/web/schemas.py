@@ -33,7 +33,7 @@ class ConversationMessageIn(BaseModel):
 
 
 class ChatStreamIn(BaseModel):
+    job_id: str
     message: Optional[str] = ""
-    transcription: Optional[str] = ""
-    summaries: Optional[Dict[str, Any]] = None
+    include_transcription: bool = False
     history: Optional[List[Dict[str, Any]]] = None
