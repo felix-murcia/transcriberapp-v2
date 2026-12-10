@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Header from '../components/Header'
 import SessionSetup from '../components/SessionSetup'
 import FormConfig from '../components/FormConfig'
@@ -243,9 +243,38 @@ function MainAppContent() {
     setShowHistory(false)
   }
 
+  // Vuelve al estado inicial para crear un trabajo nuevo; el trabajo abierto sigue en el historial.
+  const handleNewJob = () => {
+    if (pollingRef.current) clearTimeout(pollingRef.current)
+    setResults(null)
+    setActiveMode(null)
+    setHasAudio(false)
+    setAudioBlob(null)
+    setHistoryTranscription(null)
+    setProcessedModes(new Set())
+    setRetryJobId(null)
+    setRetryKind('summary')
+    setStatusText('')
+    setSessionInputValue('')
+    setSessionName('')
+    setShowChat(false)
+    setShowHistory(false)
+  }
+
+  const panelOpen = showChat || showHistory
+  const closePanels = () => { setShowChat(false); setShowHistory(false) }
+
+  // Escape también cierra el panel abierto
+  useEffect(() => {
+    if (!panelOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closePanels() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [panelOpen])
+
   return (
     <div className="app-container">
-      <Header jobId={results?.jobId} />
+      <Header jobId={results?.jobId} onNewJob={results && !isProcessing ? handleNewJob : undefined} />
       <main className="main-content">
         <SessionSetup />
         <FormConfig
@@ -304,6 +333,8 @@ function MainAppContent() {
       </main>
 
       <ResultsPanel results={results} activeMode={activeMode} />
+
+      {panelOpen && <div className="panel-backdrop" onClick={closePanels} aria-hidden="true" />}
 
       <ChatPanel
         isOpen={showChat}

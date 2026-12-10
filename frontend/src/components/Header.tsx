@@ -4,9 +4,10 @@ import Icon from './Icon'
 
 interface HeaderProps {
   jobId?: string | null
+  onNewJob?: () => void
 }
 
-export default function Header({ jobId }: HeaderProps) {
+export default function Header({ jobId, onNewJob }: HeaderProps) {
   const { sessionName } = useAppContext()
   const navigate = useNavigate()
   const isActive = sessionName.length >= 5
@@ -34,6 +35,12 @@ export default function Header({ jobId }: HeaderProps) {
         <p className="header-job-id">
           Job ID: <code>{jobId}</code>
         </p>
+      )}
+      {onNewJob && (
+        <button type="button" className="logout-btn" onClick={onNewJob} title="Descartar el trabajo abierto y empezar uno nuevo">
+          <Icon name="plus" size={16} />
+          Nuevo trabajo
+        </button>
       )}
       <button type="button" className="logout-btn" onClick={handleLogout}>
         <Icon name="logout" size={16} />

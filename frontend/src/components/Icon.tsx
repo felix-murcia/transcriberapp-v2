@@ -70,6 +70,12 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
+  plus: (
+    <>
+      <path d="M5 12h14" />
+      <path d="M12 5v14" />
+    </>
+  ),
   menu: (
     <>
       <line x1="4" x2="20" y1="6" y2="6" />

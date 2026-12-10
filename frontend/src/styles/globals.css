@@ -1247,3 +1247,11 @@ details[open] > summary.section-title::after,
     min-height: 52px;
   }
 }
+
+/* Capa tras los paneles laterales: al pulsar fuera de ellos se cierran. */
+.panel-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.45);
+  z-index: 998;
+}
