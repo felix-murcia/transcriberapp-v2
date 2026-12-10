@@ -42,6 +42,10 @@ export default function HistoryPanel({ isOpen, onClose, onLoad }: HistoryPanelPr
   }, [isOpen])
 
   const handleSelect = async (jobId: string) => {
+    if (items.find(i => i.job_id === jobId)?.status === 'uploading') {
+      alert('La subida de este audio no terminó. Vuelve a seleccionar el mismo archivo para reanudarla o elimínalo.')
+      return
+    }
     try {
       const res = await fetch(`/api/transcriptions/${jobId}`)
       if (!res.ok) return
@@ -135,7 +139,7 @@ export default function HistoryPanel({ isOpen, onClose, onLoad }: HistoryPanelPr
               ) : (
                 <span className="history-name">{item.audio_filename}</span>
               )}
-              <small className="history-meta">{Object.keys(item.summaries || {}).join(', ') || item.mode} · {formatDate(item.created_at)}</small>
+              <small className="history-meta">{item.status === 'uploading' ? 'Subida incompleta' : (Object.keys(item.summaries || {}).join(', ') || item.mode)} · {formatDate(item.created_at)}</small>
             </div>
             <div className="history-item-actions">
               <button
