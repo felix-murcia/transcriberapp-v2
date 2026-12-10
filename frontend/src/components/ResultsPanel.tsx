@@ -16,6 +16,7 @@ const MODE_LABELS: Record<string, string> = {
   quality_assurance: 'Quality Assurance',
   segunda_lectura: 'Segunda lectura',
   tareas: 'Tareas',
+  entrevista: 'Entrevista',
 }
 
 function modeLabel(mode: string) {
