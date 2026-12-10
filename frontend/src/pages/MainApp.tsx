@@ -8,6 +8,7 @@ import ChatPanel from '../components/ChatPanel'
 import HistoryPanel from '../components/HistoryPanel'
 import { AppProvider, useAppContext } from '../context/AppContext'
 import Icon from '../components/Icon'
+import { useHideOnScroll } from '../hooks/useHideOnScroll'
 
 interface ProcessingResult {
   transcription: string
@@ -17,6 +18,7 @@ interface ProcessingResult {
 }
 
 function MainAppContent() {
+  useHideOnScroll()
   const { sessionName, setSessionName, setSessionInputValue } = useAppContext()
 
   const [showChat, setShowChat] = useState(false)
