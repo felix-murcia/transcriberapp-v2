@@ -33,3 +33,19 @@ class LocalJobFiles(JobFilesPort):
                 removed += 1
         logger.info("Borrados %d ficheros del trabajo %s", removed, safe_id)
         return removed
+
+
+class CompositeJobFiles(JobFilesPort):
+    """Several places where a job leaves files; one failing never stops the others."""
+
+    def __init__(self, *parts: JobFilesPort):
+        self.parts = parts
+
+    def delete_job_files(self, job_id: str) -> int:
+        removed = 0
+        for part in self.parts:
+            try:
+                removed += part.delete_job_files(job_id)
+            except Exception:
+                logger.exception("No se pudieron borrar ficheros del trabajo %s", job_id)
+        return removed

@@ -10,8 +10,8 @@ class FakeHistory:
         self.events = []
         self.fail_marking = fail_marking
 
-    def start_job(self, owner, *, job_id, audio_filename, mode, email):
-        self.events.append(("start", owner, job_id, audio_filename, mode, email))
+    def start_job(self, owner, *, job_id, audio_filename, mode, email, status="pending"):
+        self.events.append(("start", owner, job_id, audio_filename, mode, email, status))
 
     def finish_job(self, job_id, *, transcription_text, summary_output):
         self.events.append(("finish", job_id, transcription_text, summary_output))
@@ -64,11 +64,18 @@ def build(history=None, library=None, processor=None, notifier=None):
     return AudioJobService(history, library, processor, notifier), history, library, processor, notifier
 
 
+def test_register_creates_the_job_as_processing_without_processing_it():
+    svc, history, library, processor, _ = build()
+    svc.register("ana", "j1", "reunion", "resumen", "ana@x.com")
+    assert history.events == [("start", "ana", "j1", "reunion", "resumen", "ana@x.com", "processing")]
+    assert processor.calls == []
+
+
 def test_success_registers_processes_completes_notifies_and_deletes_audio():
     svc, history, library, processor, notifier = build()
     svc.run("ana", "j1", "reunion", "resumen", "ana@x.com")
-    assert [e[0] for e in history.events] == ["start", "finish"]
-    assert history.events[1] == ("finish", "j1", "T", "S")
+    assert [e[0] for e in history.events] == ["finish"]
+    assert history.events[0] == ("finish", "j1", "T", "S")
     assert processor.calls == [{"audio_path": "/audios/a.mp3", "mode": "resumen", "email": "ana@x.com", "job_id": "j1"}]
     assert notifier.sent == [("ana@x.com", "T", "S", "resumen", "j1")]
     assert library.deleted == ["/audios/a.mp3"]
@@ -102,7 +109,7 @@ def test_unexpected_exception_marks_job_failed():
 def test_notifier_and_delete_failures_do_not_fail_the_job():
     svc, history, *_ = build(notifier=FakeNotifier(raises=True), library=FakeLibrary(delete_raises=True))
     svc.run("ana", "j1", "reunion", "resumen", "ana@x.com")
-    assert [e[0] for e in history.events] == ["start", "finish"]
+    assert [e[0] for e in history.events] == ["finish"]
 
 
 def test_failure_while_marking_failed_is_swallowed():

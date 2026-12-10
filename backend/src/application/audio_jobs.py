@@ -40,9 +40,12 @@ class AudioJobService:
     def run(
         self, owner: str, job_id: str, name: str, mode: str, email: Optional[str], audio_key: Optional[str] = None,
     ) -> None:
-        """``name`` is the display name; ``audio_key`` (default: ``name``) locates the stored audio."""
-        self.history.start_job(owner, job_id=job_id, audio_filename=name, mode=mode, email=email)
+        """Process an already registered job. ``name`` is the display name; ``audio_key`` (default: ``name``) locates the audio."""
         self._process(job_id, name, mode, email, audio_key or name)
+
+    def register(self, owner: str, job_id: str, name: str, mode: str, email: Optional[str]) -> None:
+        """Create the job record (processing) before answering the client, so the job cannot be lost."""
+        self.history.start_job(owner, job_id=job_id, audio_filename=name, mode=mode, email=email, status="processing")
 
     def retry_start(self, owner: str, job_id: str) -> None:
         """Validate that a failed job still has its audio stored and mark it as processing again."""

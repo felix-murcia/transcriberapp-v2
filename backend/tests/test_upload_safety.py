@@ -143,3 +143,42 @@ def test_upload_status_lists_received_chunks_so_clients_can_resume(env):
     assert env.client.get("/api/upload-status/up-r").json() == {"uploadId": "up-r", "received": []}
     send_chunk(env, upload_id="up-r")
     assert env.client.get("/api/upload-status/up-r").json()["received"] == [0]
+
+
+# --- the job exists since the first chunk ---
+def test_first_chunk_creates_an_uploading_job_visible_to_the_client(env):
+    body = send_chunk(env, upload_id="up-9", nombre="charla").json()
+    job_id = body["jobId"]
+    assert env.client.get(f"/api/status/{job_id}").json()["status"] == "uploading"
+    listed = [t for t in env.client.get("/api/transcriptions").json() if t["job_id"] == job_id]
+    assert listed and listed[0]["status"] == "uploading" and listed[0]["audio_filename"] == "charla"
+
+
+def test_complete_keeps_the_same_job_and_it_is_processing_when_answering(env):
+    job_id = send_chunk(env, upload_id="up-9").json()["jobId"]
+    done = env.client.post("/api/upload-complete", data={"uploadId": "up-9"}).json()
+    assert done["job_id"] == job_id
+    assert env.client.get(f"/api/status/{job_id}").json()["status"] == "processing"
+    assert env.jobs[0]["job_id"] == job_id
+
+
+def test_cancel_removes_the_uploading_job(env):
+    job_id = send_chunk(env, upload_id="up-9").json()["jobId"]
+    assert env.client.post("/api/upload-cancel", data={"uploadId": "up-9"}).status_code == 200
+    assert env.client.get(f"/api/status/{job_id}").status_code == 404
+
+
+def test_unknown_job_status_is_404(env):
+    assert env.client.get("/api/status/no-such-job").status_code == 404
+
+
+def test_deleting_an_uploading_job_drops_its_staged_parts(env):
+    job_id = send_chunk(env, upload_id="up-9").json()["jobId"]
+    assert env.client.delete(f"/api/transcriptions/{job_id}").status_code == 200
+    assert not any(env.chunks.rglob("chunk_*"))
+
+
+def test_single_request_upload_registers_the_job_before_answering(env):
+    res = env.client.post("/api/process-audio", data={"mode": "resumen"}, files={"file": ("charla.mp3", b"x")})
+    job_id = res.json()["job_id"]
+    assert env.client.get(f"/api/status/{job_id}").json()["status"] == "processing"
