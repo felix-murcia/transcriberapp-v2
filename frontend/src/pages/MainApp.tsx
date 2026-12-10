@@ -6,6 +6,7 @@ import AudioRecorder from '../components/AudioRecorder'
 import ResultsPanel from '../components/ResultsPanel'
 import ChatPanel from '../components/ChatPanel'
 import HistoryPanel from '../components/HistoryPanel'
+import TranscriptImport from '../components/TranscriptImport'
 import { AppProvider, useAppContext } from '../context/AppContext'
 import Icon from '../components/Icon'
 import { useHideOnScroll } from '../hooks/useHideOnScroll'
@@ -240,6 +241,16 @@ function MainAppContent() {
     }
   }
 
+  // An imported transcript takes the same path as one loaded from history: no audio, straight to the summary
+  const handleTranscriptImported = (text: string, _filename: string, speakers: string[]) => {
+    setHasAudio(false)
+    setAudioBlob(null)
+    setAudioTranscription(null)
+    setProcessedModes(new Set())
+    setHistoryTranscription(text)
+    setStatusText(speakers.length ? `Transcripción importada con ${speakers.length} hablantes` : 'Transcripción importada')
+  }
+
   const handleJobStarted = (jobId: string) => {
     setIsProcessing(true)
     setStatusText('Procesando en el servidor…')
@@ -326,6 +337,7 @@ function MainAppContent() {
             identifySpeakers={identifySpeakers}
           />
         )}
+        {!results && <TranscriptImport disabled={!isSessionActive} onImported={handleTranscriptImported} />}
         <div className="process-section">
           {results && statusText && (
             <p className={`status-message${statusText.startsWith('Error') ? ' status-error' : ''}`} role="status">{statusText}</p>

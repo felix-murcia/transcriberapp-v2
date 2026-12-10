@@ -1,0 +1,16 @@
+.import-hint {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.import-status {
+  margin: 12px 0 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.import-status.import-error {
+  color: var(--danger-text);
+}
