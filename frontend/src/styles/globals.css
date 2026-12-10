@@ -925,6 +925,7 @@ details[open] > summary.section-title::after,
 
 .chat-input-group {
   display: flex;
+  align-items: flex-end;
   gap: 8px;
   padding: 14px 16px;
   border-top: 1px solid var(--border);
@@ -1249,4 +1250,13 @@ details[open] > summary.section-title::after,
   inset: 0;
   background-color: rgba(0, 0, 0, 0.45);
   z-index: 998;
+}
+
+/* Campo del chat: crece en vertical según el texto (la altura la fija ChatPanel) */
+textarea.chat-input {
+  resize: none;
+  max-height: 160px;
+  overflow-y: auto;
+  font-family: inherit;
+  line-height: 1.4;
 }
