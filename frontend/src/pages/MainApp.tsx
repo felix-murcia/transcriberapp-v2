@@ -333,8 +333,9 @@ function MainAppContent() {
         onClick={() => setShowHistory(!showHistory)}
         title="Historial"
         aria-label="Historial"
+        aria-expanded={showHistory}
       >
-        <Icon name="history" size={22} />
+        <Icon name="menu" size={22} />
       </button>
     </div>
   )

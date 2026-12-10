@@ -1074,7 +1074,9 @@ details[open] > summary.section-title::after,
 }
 
 .history-toggle {
-  right: 88px;
+  top: 16px;
+  bottom: auto;
+  left: 16px;
   background-color: var(--surface-3);
   border-color: var(--border-strong);
 }
@@ -1185,7 +1187,9 @@ details[open] > summary.section-title::after,
   }
 
   .history-toggle {
-    right: 76px;
+    top: 12px;
+    left: 12px;
+    bottom: auto;
   }
 }
 
@@ -1228,5 +1232,13 @@ details[open] > summary.section-title::after,
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* El botón del historial es fijo arriba a la izquierda: en pantallas estrechas no debe tapar la cabecera. */
+@media (max-width: 1100px) {
+  .app-header {
+    padding-left: 64px;
+    min-height: 52px;
   }
 }
