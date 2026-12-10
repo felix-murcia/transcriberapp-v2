@@ -12,6 +12,7 @@ const MODO_OPTIONS = [
   { value: 'quality_assurance', label: 'Quality Assurance' },
   { value: 'tareas', label: 'Tareas (JSON/CSV)' },
   { value: 'segunda_lectura', label: 'Segunda lectura (huecos)' },
+  { value: 'entrevista', label: 'Entrevista de trabajo' },
 ]
 
 interface FormConfigProps {
