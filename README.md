@@ -1,5 +1,6 @@
 # TranscriberApp
 
+[![CI](https://github.com/felix-murcia/transcriberapp-v2/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/felix-murcia/transcriberapp-v2/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.12-blue?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.116-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
