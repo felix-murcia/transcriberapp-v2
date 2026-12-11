@@ -2,7 +2,14 @@
 import re
 from pathlib import Path
 
-CONF = (Path(__file__).resolve().parents[2] / "nginx.conf").read_text()
+import pytest
+
+_CONF_PATH = Path(__file__).resolve().parents[2] / "nginx.conf"
+if not _CONF_PATH.exists():
+    # nginx.conf is deployment config kept out of git (.gitignore): only checked where it exists
+    pytest.skip("nginx.conf no está en el repositorio (solo existe en el servidor)", allow_module_level=True)
+
+CONF = _CONF_PATH.read_text()
 
 
 def block(location):

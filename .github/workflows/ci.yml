@@ -89,7 +89,14 @@ jobs:
             "SECRET_KEY=ci-secret-key-not-for-production" \
             "UPLOADS_TEMP_DIR=/tmp/audios_chunks" \
             "RECORDINGS_DIR=/app/recordings" \
+            "SESSION_SECRET=ci-session-secret-not-for-production" \
             > .env.prod
+          # docker-compose also loads .config/ai-keys.env, which only exists on the server (not in git)
+          mkdir -p .config
+          printf '%s\n' \
+            "GEMINI_API_KEY=${GEMINI_API_KEY:-dummy-key}" \
+            "GROQ_API_KEY=${GROQ_API_KEY:-dummy-key}" \
+            > .config/ai-keys.env
 
       - name: Setup CI Environment and Disable Deprecation Warnings
         run: |
