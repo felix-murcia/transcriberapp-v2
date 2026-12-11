@@ -49,7 +49,7 @@ Aplicación autoalojada para transcribir audio y resumirlo con IA. Subes o graba
 - **Chat en streaming** basado solo en el contenido del trabajo. El servidor carga el contexto por `job_id`: por defecto envía los resúmenes y, a petición, la transcripción completa; el historial se recorta a los últimos 10 mensajes para ahorrar tokens.
 - **Historial persistente** (PostgreSQL, o SQLite en local): cada audio agrupa sus resúmenes por modo; se puede renombrar, borrar y recargar. **Borrar un trabajo elimina también todos sus ficheros del disco.**
 - **Notificación por email** opcional al terminar (`mailutils`).
-- **Autenticación OAuth2** contra un servidor externo, con sesión por cookie firmada y comprobación de origen (CSRF).
+- **Autenticación OAuth2** contra el [servidor OAuth2](https://github.com/felix-murcia/OAuth2Server) propio del proyecto (es el que se utiliza para la autenticación), con sesión por cookie firmada y comprobación de origen (CSRF).
 - **Interfaz oscura** en React, con un único mensaje de estado bajo el audio y la etapa del proceso en vivo («Transcribiendo…», «Identificando a los hablantes…», «Generando el resumen…»). El campo del chat crece en vertical (Enter envía, Mayús+Enter salta de línea) y las tablas de los resúmenes se desplazan en horizontal sin deformar las columnas.
 - **Diseño móvil:** barra de título fija con el menú del historial, el estado a la derecha del identificador del trabajo, y la barra se oculta al bajar.
 
@@ -126,7 +126,7 @@ Añadir un proveedor compatible con OpenAI = su prefijo en `settings.PROVIDER_PR
 - Node.js 20+ y npm (el frontend se compila fuera de Docker con `npm run build`).
 - Clave de [Groq](https://console.groq.com/) (transcripción) y de [Google AI Studio](https://aistudio.google.com/app/apikey) (resumen y chat), o la de otro proveedor compatible.
 - Para grabar reuniones: Chrome o Edge de escritorio (el móvil no permite compartir una pestaña).
-- Un servidor OAuth2 para el inicio de sesión.
+- El [servidor OAuth2](https://github.com/felix-murcia/OAuth2Server) en marcha: es el que utiliza la aplicación para el inicio de sesión.
 
 ---
 
@@ -139,7 +139,7 @@ cp .env.example .env.dev    # desarrollo
 cp .env.example .env.prod   # producción
 ```
 
-Las claves y los parámetros de los proveedores de IA **no van en estos ficheros**: se leen de `.config/ai-keys.env` (ver [Configuración](#configuración)). Los `.env.*` llevan el resto: base de datos, OAuth2, sesión, límites. `.env.example` también trae `SECRET_KEY` y `REDIS_URL`, que el código actual no lee.
+Las claves y los parámetros de los proveedores de IA **no van en estos ficheros**: se leen de `.config/ai-keys.env` (ver [Configuración](#configuración)). Los `.env.*` llevan el resto: base de datos, OAuth2, sesión, límites.
 
 ### 2. Desarrollo
 
@@ -214,8 +214,8 @@ Los valores vacíos de la plantilla cuentan como no definidos.
 | `POSTGRES_URL` / `DATABASE_URL` | `sqlite:///./local.db` | Base de datos |
 | `SESSION_SECRET` | — | **Obligatoria.** Firma de la cookie de sesión |
 | `CORS_ALLOWED_ORIGINS` | vacío | Orígenes CORS separados por comas |
-| `PUBLIC_OAUTH2_URL`, `OAUTH2_URL`, `OAUTH2_CLIENT_ID`, `OAUTH2_CLIENT_SECRET`, `PUBLIC_REDIRECT_URI` | — | Servidor OAuth2 (URL pública, interna, cliente y redirección) |
-| `OAUTH2_TOKEN_ENDPOINT`, `OAUTH2_USERINFO_ENDPOINT` | `/oauth2/token`, `/userinfo` | Rutas del servidor OAuth2 |
+| `PUBLIC_OAUTH2_URL`, `OAUTH2_URL`, `OAUTH2_CLIENT_ID`, `OAUTH2_CLIENT_SECRET`, `PUBLIC_REDIRECT_URI` | — | [servidor OAuth2](https://github.com/felix-murcia/OAuth2Server) (URL pública, interna, cliente y redirección) |
+| `OAUTH2_TOKEN_ENDPOINT`, `OAUTH2_USERINFO_ENDPOINT` | `/oauth2/token`, `/userinfo` | Rutas del [servidor OAuth2](https://github.com/felix-murcia/OAuth2Server) |
 | `MAX_UPLOAD_MB` / `MAX_CHUNK_MB` | `500` / `8` | Límites de subida (total y por parte) |
 | `MAX_CONCURRENT_JOBS` | `2` | Trabajos simultáneos |
 | `APP_BASE_DIR` | `/app` | Base de `transcripts/` y `outputs/` |
@@ -236,7 +236,7 @@ Todas las rutas `/api/*` (salvo las de autenticación) requieren sesión.
 | Método | Ruta | Descripción |
 |---|---|---|
 | `POST` | `/api/auth/oauth2/start` | Inicia el flujo OAuth2 |
-| `GET` | `/oauth/callback` | Retorno del servidor OAuth2 |
+| `GET` | `/oauth/callback` | Retorno del [servidor OAuth2](https://github.com/felix-murcia/OAuth2Server) |
 | `GET` | `/api/auth/check` | Comprueba la sesión |
 | `POST` | `/api/auth/logout` | Cierra la sesión |
 
