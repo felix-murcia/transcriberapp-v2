@@ -1,4 +1,8 @@
 """Tests for session-based authentication (C1)."""
+import base64
+import hashlib
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
@@ -105,8 +109,25 @@ def fake_http_client(token_resp, userinfo_resp):
     return FakeClient
 
 
-def start_flow_state():
-    routes._OAUTH_SESSIONS["st"] = {"code_verifier": "v", "created_at": __import__("time").time()}
+def start_flow(client):
+    """Inicia el flujo y devuelve los parámetros de la URL de autorización."""
+    resp = client.post("/api/auth/oauth2/start")
+    url = resp.json()["authorization_url"]
+    return {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+
+
+def verifier_cookie(client, state):
+    return client.cookies.get(f"oauth_cv_{state}")
+
+
+def test_start_keeps_the_code_verifier_out_of_the_url(client):
+    params = start_flow(client)
+    verifier = verifier_cookie(client, params["state"])
+    digest = hashlib.sha256(verifier.encode()).digest()
+    assert params["code_challenge"] == base64.urlsafe_b64encode(digest).decode().rstrip("=")
+    padded = params["state"] + "=" * (-len(params["state"]) % 4)
+    assert verifier.encode() not in base64.urlsafe_b64decode(padded)
+    assert verifier not in str(params)
 
 
 def test_callback_sets_signed_session_cookie_only(client, monkeypatch):
@@ -114,19 +135,32 @@ def test_callback_sets_signed_session_cookie_only(client, monkeypatch):
         FakeResponse(200, {"access_token": "t"}),
         FakeResponse(200, {"sub": "42", "email": "ana@example.com", "preferred_username": "ana"}),
     ))
-    start_flow_state()
-    resp = client.get("/oauth/callback?code=c&state=st")
+    state = start_flow(client)["state"]
+    resp = client.get(f"/oauth/callback?code=c&state={state}")
     assert resp.status_code == 302 and resp.headers["location"] == "/"
     assert "session" in resp.cookies
     assert "logged_in" not in resp.cookies
+    assert verifier_cookie(client, state) is None
     assert client.get("/api/auth/check", cookies={"session": resp.cookies["session"]}).json()["user_id"] == "42"
+
+
+def test_callback_rejects_a_flow_started_in_another_browser(client, monkeypatch):
+    monkeypatch.setattr(routes.httpx, "AsyncClient", fake_http_client(
+        FakeResponse(200, {"access_token": "t"}),
+        FakeResponse(200, {"sub": "42", "email": "ana@example.com"}),
+    ))
+    state = start_flow(client)["state"]
+    client.cookies.clear()
+    resp = client.get(f"/oauth/callback?code=c&state={state}")
+    assert resp.headers["location"].startswith("/login?error=")
+    assert "session" not in resp.cookies
 
 
 def test_callback_fails_closed_when_userinfo_fails(client, monkeypatch):
     monkeypatch.setattr(routes.httpx, "AsyncClient", fake_http_client(
         FakeResponse(200, {"access_token": "t"}), FakeResponse(500),
     ))
-    start_flow_state()
-    resp = client.get("/oauth/callback?code=c&state=st")
+    state = start_flow(client)["state"]
+    resp = client.get(f"/oauth/callback?code=c&state={state}")
     assert resp.headers["location"].startswith("/login?error=")
     assert "session" not in resp.cookies
