@@ -3,8 +3,6 @@
 import secrets
 import base64
 import hashlib
-import json
-import time
 from backend.src.infrastructure.settings import Settings
 from urllib.parse import urlencode
 
@@ -20,16 +18,10 @@ logger = setup_logging("transcribeapp")
 
 router = APIRouter(tags=["auth"])
 
-# In-memory store for PKCE state (one per browser tab, TTL 5 min)
-_OAUTH_SESSIONS: dict = {}
-_SESSION_EXPIRY_SECONDS = 300
-
-
-def _cleanup_expired_sessions():
-    now = time.time()
-    expired = [k for k, v in _OAUTH_SESSIONS.items() if now - v["created_at"] > _SESSION_EXPIRY_SECONDS]
-    for k in expired:
-        del _OAUTH_SESSIONS[k]
+# Una cookie por flujo liga el state y el code_verifier al navegador que lo inició
+_VERIFIER_COOKIE_PREFIX = "oauth_cv_"
+_VERIFIER_COOKIE_PATH = "/oauth/callback"
+_FLOW_EXPIRY_SECONDS = 300
 
 
 def _get_config() -> dict:
@@ -65,9 +57,6 @@ async def start_oauth2_flow(request: Request):
         state = secrets.token_urlsafe(16)
         config = _get_config()
 
-        state_data = {"s": state, "v": code_verifier}
-        encoded_state = base64.urlsafe_b64encode(json.dumps(state_data).encode()).decode().rstrip("=")
-
         params = {
             "response_type": "code",
             "client_id": config["client_id"],
@@ -75,16 +64,20 @@ async def start_oauth2_flow(request: Request):
             "scope": "openid profile read write",
             "code_challenge": code_challenge,
             "code_challenge_method": "S256",
-            "state": encoded_state,
+            "state": state,
             "prompt": "login",
         }
 
         auth_url = f"{config['oauth2_url']}/oauth2/authorize?{urlencode(params)}"
         logger.info(f"[OAUTH_START] URL generada: {auth_url[:100]}...")
 
-        _OAUTH_SESSIONS[encoded_state] = {"code_verifier": code_verifier, "created_at": time.time()}
-
-        return JSONResponse(content={"success": True, "authorization_url": auth_url})
+        response = JSONResponse(content={"success": True, "authorization_url": auth_url})
+        response.set_cookie(
+            f"{_VERIFIER_COOKIE_PREFIX}{state}", code_verifier,
+            httponly=True, secure=config["oauth2_url"].startswith("https"), samesite="lax",
+            max_age=_FLOW_EXPIRY_SECONDS, path=_VERIFIER_COOKIE_PATH,
+        )
+        return response
 
     except Exception as e:
         logger.error(f"[OAUTH_START] Error: {e}", exc_info=True)
@@ -93,8 +86,6 @@ async def start_oauth2_flow(request: Request):
 
 @router.get("/oauth/callback")
 async def oauth_callback(request: Request):
-    _cleanup_expired_sessions()
-
     code = request.query_params.get("code")
     error = request.query_params.get("error")
     state = request.query_params.get("state")
@@ -104,13 +95,11 @@ async def oauth_callback(request: Request):
     if not code or not state:
         return RedirectResponse(url="/login?error=missing_params", status_code=302)
 
-    session_data = _OAUTH_SESSIONS.get(state)
-    if not session_data:
-        logger.warning(f"[OAUTH_CALLBACK] State no encontrado: {state[:30] if state else 'None'}")
+    verifier_cookie = f"{_VERIFIER_COOKIE_PREFIX}{state}"
+    code_verifier = request.cookies.get(verifier_cookie)
+    if not code_verifier:
+        logger.warning("[OAUTH_CALLBACK] State no iniciado en este navegador o caducado")
         return RedirectResponse(url="/login?error=session_expired", status_code=302)
-
-    code_verifier = session_data["code_verifier"]
-    del _OAUTH_SESSIONS[state]
 
     config = _get_config()
     token_url = f"{config['oauth2_internal_url']}{config['token_endpoint']}"
@@ -164,6 +153,8 @@ async def oauth_callback(request: Request):
         response.set_cookie(
             SESSION_COOKIE, session_token, httponly=True, secure=is_secure, samesite="lax", max_age=86400
         )
+
+        response.delete_cookie(verifier_cookie, path=_VERIFIER_COOKIE_PATH)
 
         logger.info(f"[OAUTH_CALLBACK] Login exitoso: {user_info.get('preferred_username', 'user')}")
         return response
