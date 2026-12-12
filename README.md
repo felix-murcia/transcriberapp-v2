@@ -13,6 +13,18 @@ Aplicación autoalojada para transcribir audio y resumirlo con IA. Subes o graba
 
 ---
 
+## Capturas
+
+**Pantalla principal:** sesión, modo de procesamiento, grabación de audio o de una reunión e importación de transcripciones.
+
+![Pantalla principal de TranscriberApp para crear un trabajo nuevo](docs/images/nuevo-trabajo.webp)
+
+| Historial | Chat sobre el trabajo |
+|---|---|
+| ![Panel lateral con el historial de trabajos y sus modos](docs/images/historial.webp) | ![Panel del agente de IA junto a la evaluación de una entrevista](docs/images/chat.webp) |
+
+---
+
 ## Funcionalidades
 
 - **Grabación en el navegador** (MediaRecorder) con descarga y borrado.
