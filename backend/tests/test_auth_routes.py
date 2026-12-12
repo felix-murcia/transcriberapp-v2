@@ -164,3 +164,8 @@ def test_callback_fails_closed_when_userinfo_fails(client, monkeypatch):
     resp = client.get(f"/oauth/callback?code=c&state={state}")
     assert resp.headers["location"].startswith("/login?error=")
     assert "session" not in resp.cookies
+
+
+def test_start_asks_for_the_email_that_owns_the_history(client):
+    # Sin el scope email, /userinfo no lo devuelve y el historial cambia de dueño
+    assert start_flow(client)["scope"] == "openid profile email"

@@ -61,7 +61,7 @@ async def start_oauth2_flow(request: Request):
             "response_type": "code",
             "client_id": config["client_id"],
             "redirect_uri": config["redirect_uri"],
-            "scope": "openid profile read write",
+            "scope": "openid profile email",
             "code_challenge": code_challenge,
             "code_challenge_method": "S256",
             "state": state,
