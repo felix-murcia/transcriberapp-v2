@@ -129,13 +129,13 @@ def test_failed_summary_raises_an_error_that_carries_the_transcription():
 
 
 # --- speaker labelling (optional diarizer) ---
-from backend.src.domain.speakers import SpeakerTurn
+from backend.src.domain.speakers import SpeakerTurn, TimedText
 
 
 class _TimedTranscriber:
     def transcribe(self, path):
         return "hola buenas", {"segments": [
-            {"start": 0.0, "end": 2.0, "text": "hola"}, {"start": 2.0, "end": 4.0, "text": "buenas"}]}
+            TimedText(0.0, 2.0, "hola"), TimedText(2.0, 4.0, "buenas")]}
 
 
 class _Diarizer:

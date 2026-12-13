@@ -17,7 +17,8 @@ class AudioTranscriberPort(ABC):
     def transcribe(self, audio_path: str) -> tuple[str, Dict[str, Any]]:
         """Transcribe an audio file to text.
 
-        Returns a tuple ``(transcription_text, metadata)``.
+        Returns a tuple ``(transcription_text, metadata)``. ``metadata["segments"]`` is a list of
+        ``speakers.TimedText`` on the timeline of the whole audio; without it speakers cannot be identified.
         """
         ...
 

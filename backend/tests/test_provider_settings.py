@@ -108,5 +108,5 @@ def test_gemini_response_format_is_never_read():
 
 
 def test_the_fixed_values_are_named_constants_of_the_adapters():
-    from backend.src.infrastructure.transcription import groq_audio_transcriber as groq
+    from backend.src.infrastructure.transcription import whisper_api_transcriber as groq
     assert groq.REQUEST_TIMEOUT_S == 300

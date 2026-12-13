@@ -63,6 +63,10 @@ def _optional_bool(value: Optional[str]) -> Optional[bool]:
 class Settings:
     ai_provider: str = "gemini"
     providers: Mapping[str, ProviderConfig] = field(default_factory=dict)
+    stt_provider: str = "groq"
+    local_stt_url: str = ""
+    local_stt_model: str = "whisper-1"
+    local_stt_api_key: str = ""
     groq_api_key: str = ""
     groq_model: str = "whisper-large-v3"
     groq_transcription_url: str = "https://api.groq.com/openai/v1/audio/transcriptions"
@@ -110,6 +114,10 @@ class Settings:
             ai_provider=_text(env, "AI_PROVIDER") or _text(env, "USE_PROVIDER") or d.ai_provider,
             providers={name: ProviderConfig.from_env(prefix, env, MODEL_VARIABLES.get(name))
                        for name, prefix in PROVIDER_PREFIXES.items()},
+            stt_provider=(_text(env, "STT_PROVIDER") or d.stt_provider).lower(),
+            local_stt_url=_text(env, "LOCAL_STT_URL") or d.local_stt_url,
+            local_stt_model=_text(env, "LOCAL_STT_MODEL") or d.local_stt_model,
+            local_stt_api_key=_text(env, "LOCAL_STT_API_KEY") or d.local_stt_api_key,
             groq_api_key=env.get("GROQ_API_KEY", d.groq_api_key),
             groq_model=env.get("GROQ_TTS_MODEL", d.groq_model),
             groq_transcription_url=_text(env, "GROQ_API_URL_TTS") or d.groq_transcription_url,

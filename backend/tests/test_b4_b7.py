@@ -5,7 +5,7 @@ import pytest
 
 from backend.src.application.use_cases import ProcessAudioUseCase
 from backend.src.domain.exceptions import TranscriptionError
-from backend.src.infrastructure.transcription.groq_audio_transcriber import GroqAudioTranscriber
+from backend.src.infrastructure.transcription.whisper_api_transcriber import WhisperApiTranscriber
 
 
 def test_audio_filename_is_taken_with_pathlib():
@@ -17,7 +17,7 @@ def test_audio_filename_is_taken_with_pathlib():
 
 @pytest.fixture
 def transcriber():
-    return GroqAudioTranscriber(api_key="k")
+    return WhisperApiTranscriber(api_key="k")
 
 
 def test_http_error_raises_transcription_error(transcriber, tmp_path):

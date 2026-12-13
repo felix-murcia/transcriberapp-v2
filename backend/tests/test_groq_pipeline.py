@@ -5,12 +5,13 @@ from unittest.mock import Mock, mock_open, patch
 import pytest
 
 from backend.src.domain.exceptions import TranscriptionError
-from backend.src.infrastructure.transcription.groq_audio_transcriber import GroqAudioTranscriber
+from backend.src.domain.speakers import TimedText
+from backend.src.infrastructure.transcription.whisper_api_transcriber import WhisperApiTranscriber
 
 
 @pytest.fixture
 def transcriber():
-    return GroqAudioTranscriber(api_key="k")
+    return WhisperApiTranscriber(api_key="k")
 
 
 def test_transcode_targets_whisper_native_format(transcriber, tmp_path):
@@ -73,7 +74,7 @@ def test_intermediate_files_are_named_after_the_audio_which_is_the_job_id(transc
     with patch("subprocess.run", side_effect=fake_run):
         chunks, tmp_dir = transcriber._to_mp3_chunks(str(tmp_path / "job-123.mp3"))
     import os
-    assert os.path.basename(tmp_dir).startswith("job-123-groq-")
+    assert os.path.basename(tmp_dir).startswith("job-123-stt-")
     assert os.path.basename(seen[0]) == "job-123-full.mp3"
     shutil_rmtree(tmp_dir)
 
@@ -95,8 +96,7 @@ def test_timed_segments_are_returned_shifted_by_the_duration_of_previous_chunks(
         text, meta = transcriber.transcribe("/t/in.mp3")
     assert text == "a b\nc"
     assert meta["segments"] == [
-        {"start": 0.0, "end": 2.0, "text": "a"}, {"start": 2.0, "end": 4.0, "text": "b"},
-        {"start": 600.5, "end": 601.5, "text": "c"},
+        TimedText(0.0, 2.0, "a"), TimedText(2.0, 4.0, "b"), TimedText(600.5, 601.5, "c"),
     ]
 
 
