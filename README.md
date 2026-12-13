@@ -69,7 +69,7 @@ Aplicación autoalojada para transcribir audio y resumirlo con IA. Subes o graba
 
 ## Transcripción: Groq o servidor propio
 
-`STT_PROVIDER` elige el motor. Ambos usan la API de transcripción con formato OpenAI (`infrastructure/transcription/`), que debe devolver `verbose_json` con `segments` para poder identificar hablantes. Con `local`, el audio no sale de tu red (el resumen y el chat siguen usando el proveedor de IA) y las partes se envían de una en una. No hay cambio automático de motor: si el servidor elegido no responde, el trabajo falla y se puede reintentar.
+`STT_PROVIDER` elige el motor. Ambos usan la API de transcripción con formato OpenAI (`infrastructure/transcription/`), que debe devolver `verbose_json` con `segments` para poder identificar hablantes. Con `local`, el audio no sale de tu red (el resumen y el chat siguen usando el proveedor de IA) las partes se envían de una en una y cada petición espera hasta 20 minutos (5 en Groq). No hay cambio automático de motor: si el servidor elegido no responde, el trabajo falla y se puede reintentar.
 
 ---
 

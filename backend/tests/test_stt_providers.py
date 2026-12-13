@@ -81,3 +81,9 @@ def test_an_unreachable_server_raises_a_transcription_error_naming_the_provider(
     with patch("requests.post", side_effect=requests.ConnectionError("refused")), patch("builtins.open", mock_open()):
         with pytest.raises(TranscriptionError, match="local"):
             transcriber._send_chunk("/t/a.mp3", "a.mp3", "audio/mpeg")
+
+
+def test_local_server_is_given_twenty_minutes_per_request_and_groq_five():
+    """A local GPU runs long meetings at a few times realtime: 300 s cut off audios of ~35 minutes."""
+    assert post_chunk(build(STT_PROVIDER="local", LOCAL_STT_URL=LOCAL_URL)).kwargs["timeout"] == 1200
+    assert post_chunk(build(GROQ_API_KEY="gk")).kwargs["timeout"] == 300
