@@ -37,10 +37,12 @@ class WhisperApiTranscriber(AudioTranscriberPort):
 
     def __init__(self, api_key: str = "", model: str = "whisper-large-v3", language: str = "es",
                  url: str = "https://api.groq.com/openai/v1/audio/transcriptions",
-                 name: str = "groq", requires_key: bool = True, max_parallel: int = MAX_PARALLEL_CHUNKS):
+                 name: str = "groq", requires_key: bool = True, max_parallel: int = MAX_PARALLEL_CHUNKS,
+                 timeout_s: int = REQUEST_TIMEOUT_S):
         self.name = name
         self.requires_key = requires_key
         self.max_parallel = max_parallel
+        self.timeout_s = timeout_s
         self.api_key = api_key
         self.model = model
         self.url = url
@@ -104,7 +106,7 @@ class WhisperApiTranscriber(AudioTranscriberPort):
                         headers={"Authorization": f"Bearer {self.api_key}"} if self.api_key else {},
                         files={"file": (filename, f, content_type)},
                         data={"model": self.model, "response_format": "verbose_json", "language": self.language},
-                        timeout=REQUEST_TIMEOUT_S,
+                        timeout=self.timeout_s,
                     )
             except requests.RequestException as exc:
                 logger.error(f"[{self.name} API Error] {exc}")
