@@ -17,7 +17,7 @@ from backend.src.domain.ports import (
 )
 from backend.src.domain.entities import TranscriptionJob, ProcessingResult
 from backend.src.domain.exceptions import AudioValidationError, SummarizationError
-from backend.src.domain.speakers import TimedText, label_speakers
+from backend.src.domain.speakers import label_speakers
 
 logger = logging.getLogger(__name__)
 
@@ -146,7 +146,7 @@ class TranscriptionService:
             if found > self.max_speakers:
                 logger.warning("Diarización descartada: %d hablantes (máximo %d); se usa la transcripción sin etiquetar", found, self.max_speakers)
                 return text
-            labelled = label_speakers([TimedText(s["start"], s["end"], s["text"]) for s in segments], turns)
+            labelled = label_speakers(segments, turns)
         except Exception:
             logger.exception("No se pudieron identificar los hablantes; se usa la transcripción sin etiquetar")
             return text

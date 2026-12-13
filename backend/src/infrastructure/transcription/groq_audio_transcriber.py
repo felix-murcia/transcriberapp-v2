@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from backend.src.domain.exceptions import TranscriptionError
 from backend.src.domain.job_files import safe_part
 from backend.src.domain.ports import AudioTranscriberPort
+from backend.src.domain.speakers import TimedText
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +134,7 @@ class GroqAudioTranscriber(AudioTranscriberPort):
         segments, offset = [], 0.0
         try:
             for i, reply in enumerate(replies):
-                segments += [{**sg, "start": sg["start"] + offset, "end": sg["end"] + offset} for sg in reply["segments"]]
+                segments += [TimedText(sg["start"] + offset, sg["end"] + offset, sg["text"]) for sg in reply["segments"]]
                 if i < len(chunks) - 1:
                     offset += self._chunk_duration(chunks[i])
         except Exception as exc:

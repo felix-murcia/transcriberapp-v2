@@ -5,6 +5,7 @@ from unittest.mock import Mock, mock_open, patch
 import pytest
 
 from backend.src.domain.exceptions import TranscriptionError
+from backend.src.domain.speakers import TimedText
 from backend.src.infrastructure.transcription.groq_audio_transcriber import GroqAudioTranscriber
 
 
@@ -95,8 +96,7 @@ def test_timed_segments_are_returned_shifted_by_the_duration_of_previous_chunks(
         text, meta = transcriber.transcribe("/t/in.mp3")
     assert text == "a b\nc"
     assert meta["segments"] == [
-        {"start": 0.0, "end": 2.0, "text": "a"}, {"start": 2.0, "end": 4.0, "text": "b"},
-        {"start": 600.5, "end": 601.5, "text": "c"},
+        TimedText(0.0, 2.0, "a"), TimedText(2.0, 4.0, "b"), TimedText(600.5, 601.5, "c"),
     ]
 
 
