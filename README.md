@@ -31,7 +31,7 @@ Aplicación autoalojada para transcribir audio y resumirlo con IA. Subes o graba
 - **Grabar una reunión online** (botón «Grabar reunión»). El navegador pide compartir una pestaña con audio (`getDisplayMedia`), por ejemplo la de Teams, Zoom o Meet en la web, y mezcla ese audio con tu micrófono. Así no hace falta poner el móvil en el altavoz. Funciona en Chrome o Edge de escritorio; si la pestaña se comparte sin audio, la aplicación avisa. Para el audio de una aplicación de escritorio hay que usar su versión web.
 - **Importar una transcripción** ya hecha (`.vtt`, `.srt` o `.txt`): entiende los VTT de Teams (`<v Nombre>`), las líneas «Nombre: texto» de Zoom y el SRT, une los turnos consecutivos del mismo hablante y salta la transcripción con Groq. Después se puede resumir con cualquier modo.
 - **Subida de ficheros por partes** (chunks de 2 MB) con barra de progreso, cancelación y consulta de las partes ya recibidas para poder reanudar.
-- **Transcripción con Groq Whisper** (`whisper-large-v3` por defecto). El audio se convierte a MP3 mono de 16 kHz con `ffmpeg`; si supera el límite, se trocea y las partes se transcriben en paralelo (con reintento ante límites de velocidad) y se unen en orden.
+- **Transcripción con Whisper**, en Groq (`whisper-large-v3`, por defecto) o en un servidor propio (`STT_PROVIDER=local`). El audio se convierte a MP3 mono de 16 kHz con `ffmpeg`; si supera el límite, se trocea y las partes se transcriben en paralelo (con reintento ante límites de velocidad) y se unen en orden.
 - **Doce modos de resumen:**
 
   | Modo | Nombre | Propósito |
@@ -67,6 +67,12 @@ Aplicación autoalojada para transcribir audio y resumirlo con IA. Subes o graba
 
 ---
 
+## Transcripción: Groq o servidor propio
+
+`STT_PROVIDER` elige el motor. Ambos usan la API de transcripción con formato OpenAI (`infrastructure/transcription/`), que debe devolver `verbose_json` con `segments` para poder identificar hablantes. Con `local`, el audio no sale de tu red (el resumen y el chat siguen usando el proveedor de IA) y las partes se envían de una en una. No hay cambio automático de motor: si el servidor elegido no responde, el trabajo falla y se puede reintentar.
+
+---
+
 ## Arquitectura
 
 Backend **hexagonal** (puertos y adaptadores); `backend/tests/test_architecture.py` hace cumplir por AST que el dominio no depende de nada exterior y que la aplicación no depende de adaptadores.
@@ -96,7 +102,7 @@ Todo lo que un trabajo guarda o genera empieza por su **job id**; así `find / -
 | Transcripción | `transcripts/<job_id>.txt` |
 | Resumen | `outputs/<job_id>-<modo>.md` |
 | Métricas | `outputs/metrics/<job_id>-<modo>.json` |
-| Temporales de ffmpeg | `<job_id>-groq-…/` (se borran al terminar) |
+| Temporales de ffmpeg | `<job_id>-stt-…/` (se borran al terminar) |
 
 ### Proveedores de IA
 
@@ -118,7 +124,7 @@ Añadir un proveedor compatible con OpenAI = su prefijo en `settings.PROVIDER_PR
 | Capa | Tecnología |
 |---|---|
 | Backend | FastAPI 0.116, Uvicorn |
-| Transcripción | Groq API (`whisper-large-v3`, configurable) |
+| Transcripción | Whisper: Groq API o servidor propio compatible con OpenAI |
 | Resumen y chat | Gemini u otro proveedor registrado (ver arriba) |
 | Audio | `ffmpeg` / `ffprobe` (binarios del sistema) |
 | Hablantes | sherpa-onnx (CPU, local) con modelos pyannote y WeSpeaker |
@@ -217,8 +223,11 @@ Los valores vacíos de la plantilla cuentan como no definidos.
 | `AI_PROVIDER` / `USE_PROVIDER` | `gemini` | Proveedor de IA (`AI_PROVIDER` tiene prioridad) |
 | `GROQ_API_KEY` | — | Clave de transcripción |
 | `GROQ_TTS_MODEL` | `whisper-large-v3` | Modelo de transcripción |
-| `GROQ_API_URL_TTS` | `https://api.groq.com/openai/v1/audio/transcriptions` | Endpoint de transcripción |
+| `GROQ_API_URL_TTS` | `https://api.groq.com/openai/v1/audio/transcriptions` | Endpoint de transcripción de Groq |
 | `LANGUAGE` | `es` | Idioma que se pasa a Whisper |
+| `STT_PROVIDER` | `groq` | Motor de transcripción: `groq` o `local` |
+| `LOCAL_STT_URL` | — | **Obligatoria con `local`.** URL completa del servidor, p. ej. `http://mi-servidor:8081/v1/audio/transcriptions` |
+| `LOCAL_STT_MODEL` / `LOCAL_STT_API_KEY` | `whisper-1` / vacía | Modelo y clave del servidor local, si los necesita |
 | `DIARIZATION_ENABLED` | automático | `false` apaga la identificación de hablantes; sin definir, se activa si los modelos están instalados |
 | `DIARIZATION_THRESHOLD` | `0.7` | Umbral de agrupado (más alto = menos hablantes) |
 | `DIARIZATION_THREADS` | `4` | Hilos de CPU |

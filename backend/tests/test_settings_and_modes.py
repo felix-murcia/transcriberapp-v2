@@ -51,8 +51,8 @@ def test_adapters_no_longer_read_the_environment(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "from-env")
     monkeypatch.setenv("GROQ_API_KEY", "from-env")
     from backend.src.infrastructure.ai.gemini import GeminiAISummarizer
-    from backend.src.infrastructure.transcription import GroqAudioTranscriber
-    assert GeminiAISummarizer().api_key == "" and GroqAudioTranscriber().api_key == ""
+    from backend.src.infrastructure.transcription import WhisperApiTranscriber
+    assert GeminiAISummarizer().api_key == "" and WhisperApiTranscriber().api_key == ""
 
 
 # --- remaining configuration moved into Settings ---
@@ -127,4 +127,4 @@ def test_groq_chat_url_and_timeout_do_not_affect_transcription():
 def test_transcriber_is_built_with_the_configured_url():
     from backend.src.infrastructure.dependency_injection import create_transcription_service
     s = Settings.from_env({"GROQ_API_URL_TTS": "https://g.test/audio/transcriptions", "GROQ_API_KEY": "q"})
-    assert create_transcription_service(s).transcriber.base_url == "https://g.test/audio/transcriptions"
+    assert create_transcription_service(s).transcriber.url == "https://g.test/audio/transcriptions"
